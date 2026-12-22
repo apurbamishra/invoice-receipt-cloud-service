@@ -20,11 +20,26 @@ def test_dashboard(client):
     assert response.text.count("NPR") == 3
 
 
-@pytest.mark.parametrize(
-    ("path", "heading"),
-    [("/create-invoice", "Create Invoice"), ("/invoice-history", "Invoice History")],
-)
-def test_upcoming_views(client, path, heading):
+def test_create_invoice(client):
+    assert "/create-invoice" in client.get("/").text
+    response = client.get("/create-invoice")
+    assert response.status_code == 200
+    assert "<h1>Create Invoice</h1>" in response.text
+    assert "In development" not in response.text
+    assert 'action="/calculate"' in response.text
+    for label in (
+        "Business Information", "Customer Information", "Invoice Details", "Products and Services",
+        "Calculation Summary", "Add Item", "Reset Form", "Cancel", "Preview Invoice",
+        "Unsaved draft", "Back to Edit",
+    ):
+        assert label in response.text
+    assert 'name="quantity" inputmode="numeric" required value="1"' in response.text
+    assert 'value="NPR" readonly' in response.text
+
+
+def test_invoice_history_placeholder(client):
+    path = "/invoice-history"
+    heading = "Invoice History"
     assert path in client.get("/").text
     response = client.get(path)
     assert response.status_code == 200
@@ -34,11 +49,16 @@ def test_upcoming_views(client, path, heading):
 
 
 @pytest.mark.parametrize(
-    ("path", "mime"),
-    [("/static/css/style.css", "text/css"), ("/static/js/main.js", "javascript")],
+    ("page", "path", "mime"),
+    [
+        ("/", "/static/css/style.css", "text/css"),
+        ("/", "/static/js/main.js", "javascript"),
+        ("/create-invoice", "/static/css/create_invoice.css", "text/css"),
+        ("/create-invoice", "/static/js/create_invoice.js", "javascript"),
+    ],
 )
-def test_static_assets(client, path, mime):
-    assert path in client.get("/").text
+def test_static_assets(client, page, path, mime):
+    assert path in client.get(page).text
     response = client.get(path)
     assert response.status_code == 200
     assert mime in response.headers["content-type"]

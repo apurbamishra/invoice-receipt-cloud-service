@@ -8,6 +8,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
   <script defer src="{{ url_for('static', path='js/main.js') }}"></script>
+  {% block page_assets %}{% endblock %}
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to content</a>

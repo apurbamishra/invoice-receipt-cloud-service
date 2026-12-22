@@ -1,0 +1,233 @@
+/* Loaded only on the invoice editor and its draft preview. */
+:root {
+  --pad: clamp(18px, 1.8vw, 26px);
+  --error: #b02935;
+  --control: #cfd8e7;
+}
+.sr-only, .items label > span:first-child, .line > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.invoice-grid, .field-grid, .summary-grid, .parties, .document-bottom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.wide { grid-column: 1 / -1; }
+.invoice-grid .card { padding: var(--pad); min-width: 0; }
+.invoice-grid h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  font-size: 1.075rem;
+}
+.invoice-grid h2 svg { color: var(--blue); }
+.field-grid { gap: 16px; }
+.details { grid-template-columns: minmax(175px, 1fr) minmax(110px, .65fr) 2fr; }
+.outline { background: white; }
+#reset-form { color: var(--muted); border-color: var(--control); }
+#reset-form:hover { color: var(--blue-dark); background: #fafdff; }
+label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #35435d;
+  font-size: .875rem;
+  font-weight: 550;
+}
+input, textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 8px;
+  border: 1px solid var(--control);
+  padding: 10px 12px;
+  font: inherit;
+  font-weight: 400;
+  line-height: 20px;
+  background: white;
+  color: var(--ink);
+  scroll-margin-block: 80px;
+}
+textarea { resize: vertical; }
+input[type="date"] { height: 42px; }
+input::placeholder, textarea::placeholder { color: #6d788b; }
+input:read-only { background: var(--canvas); color: var(--muted); }
+:is(input, textarea):focus {
+  outline: 0;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #245bea1a;
+}
+input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--error); }
+.required, .field-error, #calculation-status.error { color: var(--error); }
+.field-error { font-weight: 500; font-size: .8125rem; }
+.field-error:empty { display: none; }
+
+/* Item rows */
+.invoice-grid .item-section { padding: 0; }
+.item-section header, .form-actions, .document header, .invoice-totals div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.item-section header { padding: 18px var(--pad); }
+.item-section h2 { margin: 0; }
+.items { table-layout: fixed; }
+.items th:nth-child(2) { width: 14%; }
+.items th:nth-child(3) { width: 22%; }
+.items th:nth-child(4) { width: 22%; text-align: right; }
+.items th:last-child { width: 74px; }
+.items td { padding: 16px 10px; vertical-align: top; }
+.items :is(td, th):first-child { padding-left: var(--pad); }
+.items td:last-child { padding-right: var(--pad); }
+.items tr + tr { border-top: 1px solid var(--line); }
+.items input { font-variant-numeric: tabular-nums; }
+.items .line {
+  padding-top: 26px;
+  font-size: .9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.remove {
+  color: var(--muted);
+  width: 40px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  margin-left: auto;
+}
+.remove:hover { color: var(--error); background: #fff0ee; }
+.items tr:only-child .remove { display: none; }
+
+/* Percentages and calculated values */
+.summary-grid, .document-bottom { gap: 6%; }
+.rates { display: grid; gap: 14px; align-content: start; }
+.percent { position: relative; }
+.percent input { padding-right: 42px; }
+.percent span { position: absolute; right: 14px; top: 10px; color: var(--muted); }
+.invoice-totals {
+  font-size: .9rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.invoice-totals div { margin-bottom: 12px; }
+.invoice-totals dd { text-align: right; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.invoice-totals div:last-child {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  margin: 16px 0 0;
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 1rem;
+}
+.invoice-totals [data-total="grand_total"] {
+  color: var(--blue-dark);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -.03em;
+}
+#calculation-status { font-size: .875rem; color: var(--muted); }
+#calculation-status:not(:empty) { margin-top: 18px; }
+.form-actions { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
+#cancel { color: var(--muted); border: 1px solid var(--control); }
+#cancel:hover { background: var(--canvas); }
+.button:disabled { opacity: .65; cursor: progress; }
+
+/* Draft document */
+#preview { max-width: 980px; margin: auto; }
+#edit svg { transform: rotate(180deg); }
+#preview-title:focus { outline: none; }
+.document { padding: clamp(22px, 4vw, 56px); overflow-wrap: anywhere; }
+.document header { padding-bottom: 24px; border-bottom: 2px solid var(--blue); }
+.document h2 { font-size: 2rem; }
+.draft {
+  display: inline-block;
+  background: #fff1df;
+  color: #92460a;
+  padding: 4px 10px;
+  margin-top: 4px;
+  font-size: .8125rem;
+  font-weight: 600;
+  border-radius: 20px;
+}
+.issued { color: var(--muted); font-size: .875rem; text-align: right; }
+.issued time { display: block; margin-top: 4px; font-size: 1rem; font-weight: 600; color: var(--ink); }
+.parties { margin: 28px 0; }
+.document h3 {
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: var(--muted);
+  font-size: .75rem;
+  margin-bottom: 8px;
+}
+.document p { white-space: pre-wrap; font-size: .9rem; color: var(--muted); }
+.parties p:first-of-type { color: var(--ink); font-weight: 650; font-size: 1rem; margin-bottom: 4px; }
+.document table { table-layout: fixed; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.document th:first-child { width: 36%; }
+.document th:nth-child(2) { width: 15%; }
+.document td { padding: 16px 10px; border-bottom: 1px solid var(--line); }
+.document :is(td, th):first-child { padding-left: 10px; text-align: left; }
+.document :is(td, th) { text-align: right; padding-right: 10px; }
+.document-bottom { margin-top: 26px; }
+.document-bottom dl { grid-column: 2; }
+
+@media (max-width: 1100px) {
+  .contact .field-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .invoice-grid, .field-grid, .summary-grid, .document-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .document-bottom dl { grid-column: 1; }
+  input, textarea { font-size: 1rem; }
+  .items, .items tbody, .items td { display: block; }
+  .items thead { display: none; }
+  .items tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    padding: 16px var(--pad);
+    gap: 12px;
+    border-top: 1px solid var(--line);
+    align-items: start;
+  }
+  .items tr :is(td, td.line) { padding: 0; }
+  .items td:first-child { grid-column: 1 / -1; }
+  .items .line { grid-column: 1 / -1; grid-row: 3; margin-right: 48px; text-align: left; align-self: center; }
+  .items td:last-child { grid-column: 2; grid-row: 3; justify-self: end; }
+  .items label > span:first-child, .line > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .line > span { color: var(--muted); margin-right: 8px; }
+  .item-section header { flex-wrap: wrap; }
+  .parties { grid-template-columns: 1fr; gap: 20px; }
+  .document table, .document tbody { display: block; }
+  .document thead { display: none; }
+  .document tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .document tr:first-child { border-top: 1px solid var(--line); }
+  .document tr :is(td, td:first-child) { display: flex; justify-content: space-between; padding: 4px 0; border: 0; gap: 8px; }
+  .document td:first-child { font-weight: 650; }
+  .document td:not(:first-child)::before { content: attr(data-label); color: var(--muted); flex-shrink: 0; }
+}
+@media (max-width: 480px) {
+  .invoice-totals [data-total="grand_total"] { font-size: 1.125rem; }
+  .form-actions { flex-direction: column-reverse; }
+  #cancel { width: 100%; }
+  .document { padding: 16px; }
+  .document h2 { font-size: 1.6rem; }
+  .issued time { font-size: .875rem; }
+}

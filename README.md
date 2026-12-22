@@ -4,11 +4,13 @@ Cloud Computing Development coursework at Leeds Beckett University.
 
 **InvoiceCloud** is a browser-based FastAPI project for preparing invoices, recording payments and issuing receipts.
 
-## Phase 4 functionality
+## Current functionality
 
-- The responsive dashboard shows an empty recent invoices table and four summary cards. Amounts are in Nepalese rupees (NPR).
-- The sidebar collapses on desktop and opens as a keyboard-accessible drawer on smaller screens. Create Invoice and Invoice History are development placeholders.
-- The browser checks the FastAPI service at `/health` on page load and every 30 seconds. The indicator reports API availability only. Local startup and tests require no AWS credentials or storage connection.
+- The responsive dashboard has a collapsible sidebar, an empty recent invoices table and four summary cards. Invoice History remains a placeholder.
+- Create Invoice accepts business and customer information, an invoice date (today in the browser's local time), optional notes and editable product or service rows. Add and remove items, then set the discount and tax percentages.
+- The browser requests totals from FastAPI after a 300 ms pause in editing. Incomplete rows are excluded from live totals and must be completed or removed before preview. If the request fails, amounts clear and preview requires a successful retry.
+- Preview Invoice validates the full draft. Back to Edit preserves the form. Reset Form and Cancel ask for confirmation before discarding changes. Drafts exist only on the current page. They have no permanent number and do not update the dashboard.
+- The service indicator checks `GET /health` on load and every 30 seconds. Local operation and tests require no AWS credentials.
 
 ## Run locally on macOS
 
@@ -30,10 +32,35 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 | Local page | URL |
 | --- | --- |
 | Dashboard | [http://127.0.0.1:8000/](http://127.0.0.1:8000/) |
+| Create Invoice | [http://127.0.0.1:8000/create-invoice](http://127.0.0.1:8000/create-invoice) |
 | Swagger UI | [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) |
 | Health JSON | [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health) |
 
 Press Control-C in the server terminal to stop Uvicorn.
+
+## Calculation API
+
+Send JSON to `POST /calculate`. The service calculates the amounts independently and ignores supplied totals. Use decimal strings for exact prices and percentages. Try this example using the local server or use the three-item example in Swagger UI.
+
+```sh
+curl -X POST http://127.0.0.1:8000/calculate -H 'Content-Type: application/json' \
+  -d '{"items":[{"description":"Keyboard","quantity":2,"unit_price":"1500.00"}],"discount_percentage":"5","tax_percentage":"13"}'
+```
+
+The response includes the currency, individual line amounts, subtotal, both rates, discount, taxable amount, tax and grand total. This example returns NPR 3,000.00 less NPR 150.00 plus NPR 370.50 in tax, for **NPR 3,220.50**. The API serialises monetary amounts as decimal strings with two decimal places.
+
+### Rounding and validation
+
+1. Multiply each quantity by its unit price and sum the rounded lines.
+2. Multiply the subtotal by the discount percentage divided by 100. Subtract the rounded discount to get the taxable amount.
+3. Apply the tax percentage to the taxable amount and add the rounded tax to get the grand total.
+
+The service uses Python `Decimal` and `ROUND_HALF_UP` to the nearest NPR 0.01 for each line, the discount and the tax. For example, NPR 0.005 rounds to NPR 0.01.
+
+- Include at least one item with a non-blank description, an integer quantity from 1 to 999,999,999 and a positive unit price below NPR 1 trillion with at most two decimal places.
+- Each rate defaults to zero and accepts 0–100 inclusive with up to 12 decimal places. Use finite numbers without grouping separators.
+- For preview, include an additional object such as `"preview": {"business":{"name":"Example Shop"},"customer":{"name":"Example Studio"},"invoice_date":"2026-04-15"}`. Both names and a valid calendar date are required. Each contact may include an address, a valid email and a phone number with 7–15 digits. Notes are optional inside `preview`.
+- Invalid requests return HTTP 422 with field locations and messages. Contact details are validated without being returned in the totals.
 
 ## Automated tests
 
@@ -44,22 +71,14 @@ source .venv/bin/activate
 python -m pytest -q
 ```
 
-The tests cover startup, dashboard rendering, placeholder pages, static assets, the health response, Swagger UI and 404 handling.
-
-## Objectives
-
-- Calculate invoice totals consistently and make outstanding balances easy to check.
-- Keep invoice and payment records together so users can trace each receipt to an invoice.
-- Develop a web client and REST API that can run on an Ubuntu instance in Amazon EC2.
+Pytest covers page rendering, static assets, health and calculation schemas, arithmetic, validation, preview inputs and error handling. To check the interface manually, try the Swagger example in Create Invoice and confirm that Back to Edit preserves the draft.
 
 ## Remaining planned functionality
 
-- **Invoice entry** — Capture business and customer details and add multiple product or service lines.
-- **Calculations** — Calculate line totals, discounts, tax and the final amount due automatically.
-- **Invoice generation** — Assign each invoice a unique number and support preview, printing and PDF export.
+- **Invoice generation** — Save invoices, assign unique invoice numbers and support printing and PDF export.
 - **Payments and receipts** — Record full or partial payments, update the payment status automatically and generate receipts.
 - **History** — Retrieve invoices, payment history and receipts from Amazon S3 for review.
-- **Client and API** — Connect invoice and payment forms to REST endpoints, validate inputs and display clear error messages.
+- **Hosting and monitoring** — Deploy the service on EC2 and monitor it with CloudWatch.
 
 ## Current and planned technology stack
 
@@ -80,10 +99,10 @@ The tests cover startup, dashboard rendering, placeholder pages, static assets, 
 ```text
 app/
     main.py         FastAPI application and static file serving
-    routes/         Page and health endpoints
-    services/       Planned invoice and payment logic
+    routes/         Page, health and calculation endpoints
+    services/       Decimal invoice calculations
     storage/        Planned S3 integration
-    models/         Planned data models
+    models/         Pydantic request and response models
     static/
         css/
         js/

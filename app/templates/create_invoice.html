@@ -1,4 +1,147 @@
-{% extends "placeholder.html" %}
+{% extends "base.html" %}
 {% block title %}Create Invoice{% endblock %}
-{% block glyph %}file-plus{% endblock %}
-{% block description %}Invoice creation will be available in a later phase.{% endblock %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/create_invoice.css') }}">
+  <script type="module" src="{{ url_for('static', path='js/create_invoice.js') }}"></script>
+{% endblock %}
+
+{% macro contact(person, glyph) %}
+<section class="card contact" aria-labelledby="{{ person }}-heading">
+  <h2 id="{{ person }}-heading">{{ icon(glyph) }} {{ person | title }} Information</h2>
+  <div class="field-grid">
+    <label class="wide">
+      <span>{{ person | title }} name <span class="required" aria-hidden="true">*</span></span>
+      <input name="{{ person }}_name" required maxlength="150" placeholder="Enter {{ person }} name"
+             autocomplete="section-{{ person }} {{ 'organization' if person == 'business' else 'name' }}">
+    </label>
+    <label>Email
+      <input name="{{ person }}_email" type="email" placeholder="Email address" maxlength="254"
+             autocomplete="section-{{ person }} email">
+    </label>
+    <label>Phone number
+      <input name="{{ person }}_phone" type="tel" placeholder="Phone number" maxlength="32"
+             autocomplete="section-{{ person }} tel">
+    </label>
+    <label class="wide">Address
+      <textarea name="{{ person }}_address" rows="2" maxlength="500" placeholder="Street, city and postal code"
+                autocomplete="section-{{ person }} street-address"></textarea>
+    </label>
+  </div>
+</section>
+{% endmacro %}
+
+{% macro row() %}
+<tr>
+  <td>
+    <label><span>Item description</span>
+      <input name="description" required maxlength="300" placeholder="Product or service">
+    </label>
+  </td>
+  <td>
+    <label><span>Quantity</span>
+      <input name="quantity" inputmode="numeric" required value="1">
+    </label>
+  </td>
+  <td>
+    <label><span>Unit price (NPR)</span>
+      <input name="unit_price" inputmode="decimal" required placeholder="0.00">
+    </label>
+  </td>
+  <td class="line"><span>Amount</span><output>—</output></td>
+  <td>
+    <button class="remove" type="button" aria-label="Remove item" title="Remove item">
+      {{ icon('trash', 18) }}
+    </button>
+  </td>
+</tr>
+{% endmacro %}
+
+{% macro totals() %}
+<dl class="invoice-totals">
+  {% for key, label in [('subtotal', 'Subtotal'), ('discount_amount', 'Discount'),
+                        ('taxable_amount', 'Taxable amount'), ('tax_amount', 'Tax'),
+                        ('grand_total', 'Grand total')] %}
+    <div>
+      <dt>{{ label }}{% if key in ('discount_amount', 'tax_amount') %}
+        <span data-rate="{{ key.replace('_amount', '_percentage') }}"></span>{% endif %}</dt>
+      <dd data-total="{{ key }}">—</dd>
+    </div>
+  {% endfor %}
+</dl>
+{% endmacro %}
+
+{% block content %}
+<form id="invoice-form" method="post" action="{{ url_for('calculate').path }}" novalidate>
+  <div class="page-heading">
+    <div>
+      <h1>Create Invoice</h1>
+      <p>Enter your invoice details and preview the draft.</p>
+    </div>
+    <button type="button" id="reset-form" class="button outline">{{ icon('history', 18) }} Reset Form</button>
+  </div>
+
+  <div class="invoice-grid">
+    {{ contact('business', 'building') }}
+    {{ contact('customer', 'customer') }}
+
+    <section class="card wide" aria-labelledby="details-heading">
+      <h2 id="details-heading">{{ icon('calendar') }} Invoice Details</h2>
+      <div class="field-grid details">
+        <label>
+          <span>Invoice date <span class="required" aria-hidden="true">*</span></span>
+          <input type="date" name="invoice_date" required max="9999-12-31">
+        </label>
+        <label>Currency
+          <input value="NPR" readonly>
+        </label>
+        <label>Notes (optional)
+          <textarea name="notes" rows="1" maxlength="2000" placeholder="Add a note for your customer"></textarea>
+        </label>
+      </div>
+    </section>
+
+    <section class="card wide item-section" aria-labelledby="items-heading">
+      <header>
+        <h2 id="items-heading">{{ icon('items') }} Products and Services</h2>
+        <button type="button" class="button outline" id="add-item">{{ icon('plus', 18) }} Add Item</button>
+      </header>
+      <table class="items" aria-labelledby="items-heading">
+        <thead>
+          <tr>
+            <th scope="col">Item description</th>
+            <th scope="col">Quantity</th>
+            <th scope="col">Unit price (NPR)</th>
+            <th scope="col">Amount</th>
+            <th scope="col"><span class="sr-only">Remove</span></th>
+          </tr>
+        </thead>
+        <tbody id="item-rows">{{ row() }}</tbody>
+      </table>
+      <template id="new-item">{{ row() }}</template>
+    </section>
+
+    <section class="card wide" aria-labelledby="summary-heading">
+      <h2 id="summary-heading">{{ icon('calculator') }} Calculation Summary</h2>
+      <div class="summary-grid">
+        <div class="rates">
+          {% for name in ['discount', 'tax'] %}
+            <label>{{ name | title }} percentage
+              <span class="percent">
+                <input name="{{ name }}_percentage" inputmode="decimal" value="0" required>
+                <span aria-hidden="true">%</span>
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+        {{ totals() }}
+      </div>
+      <p id="calculation-status" role="status"></p>
+      <div class="form-actions">
+        <a href="{{ url_for('dashboard') }}" id="cancel" class="button">Cancel</a>
+        <button type="submit" id="preview-button" class="button primary">{{ icon('eye') }} Preview Invoice</button>
+      </div>
+    </section>
+  </div>
+</form>
+{% include "invoice_preview.html" %}
+{% endblock %}
