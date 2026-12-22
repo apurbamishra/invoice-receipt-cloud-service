@@ -1,0 +1,55 @@
+{% from "icons.html" import icon, brand %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · InvoiceCloud</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+  <script defer src="{{ url_for('static', path='js/main.js') }}"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <aside class="sidebar" id="sidebar" aria-label="Workspace">
+    <div class="brand">
+      {{ brand() }}
+      <button type="button" class="icon-button mobile" id="close-menu" aria-label="Close navigation">
+        {{ icon('close', 22) }}
+      </button>
+    </div>
+    <nav aria-label="Main navigation" id="navigation">
+      <p class="nav-heading">Workspace</p>
+      {% for route, label, glyph in [
+          ('dashboard', 'Dashboard', 'grid'),
+          ('create_invoice', 'Create Invoice', 'file-plus'),
+          ('invoice_history', 'Invoice History', 'history')
+      ] %}
+        <a class="nav-link" href="{{ url_for(route) }}" aria-label="{{ label }}" title="{{ label }}"
+           {% if request.scope.route.name == route %}aria-current="page"{% endif %}>
+          {{ icon(glyph) }}<span>{{ label }}</span>
+        </a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-footer">
+      <button type="button" id="collapse" aria-controls="navigation" aria-expanded="true"
+              aria-label="Collapse sidebar" title="Collapse sidebar">
+        {{ icon('panel') }}<span>Collapse sidebar</span>
+      </button>
+    </div>
+  </aside>
+  <div class="backdrop" aria-hidden="true"></div>
+  <div class="workspace">
+    <header class="topbar">
+      <button type="button" class="icon-button mobile" id="open-menu" aria-label="Open navigation"
+              aria-controls="sidebar" aria-expanded="false">{{ icon('menu', 22) }}</button>
+      <div class="mobile mobile-brand">{{ brand() }}</div>
+      <div class="today">{{ icon('calendar', 18) }}<time id="today"></time></div>
+      <span id="service" class="status" role="status" data-url="{{ url_for('health').path }}">Checking service</span>
+    </header>
+    <main id="content" tabindex="-1">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>
