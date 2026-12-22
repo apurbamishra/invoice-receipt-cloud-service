@@ -107,6 +107,8 @@ Pytest also covers page rendering, static assets, health and calculation schemas
 
 ## Project structure
 
+See the [development guide](docs/development.md) for architecture, testing and Git conventions.
+
 ```text
 app/
     main.py         FastAPI application and static file serving
@@ -121,6 +123,7 @@ app/
     templates/      Shared layout and Jinja2 page templates
 tests/              Automated tests
 docs/
+    development.md
     storage-architecture.md
     diagrams/
     screenshots/
@@ -128,7 +131,6 @@ deployment/         Deployment templates and instructions
 data/               Local runtime data excluded from Git
 requirements.txt    Direct Python dependencies
 pytest.ini          Test discovery and project imports
-AGENTS.md           Repository conventions
 ```
 
 ## Planned architecture and deployment
