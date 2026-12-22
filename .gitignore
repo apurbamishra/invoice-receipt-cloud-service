@@ -16,7 +16,7 @@ __pycache__/
 htmlcov/
 coverage.xml
 
-# SQLite databases, journals and write-ahead logs
+# Local development databases and runtime data
 *.db
 *.db-*
 *.sqlite
@@ -101,3 +101,21 @@ dist/
 *.egg-info/
 *.egg
 *.whl
+
+# Generated documents and records outside data/ (project root only)
+/invoices/
+/receipts/
+/invoice-pdfs/
+/receipt-pdfs/
+/generated/
+/invoice*.pdf
+/receipt*.pdf
+/invoice*.json
+/receipt*.json
+
+# Local AWS exports and private key formats
+*accessKeys.csv
+*_credentials.csv
+*.der
+*.p8
+id_dsa*

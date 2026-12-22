@@ -2,11 +2,11 @@
 
 Cloud Computing Development coursework at Leeds Beckett University.
 
-This project will provide a browser-based service for preparing invoices, recording payments and issuing receipts. A FastAPI backend will manage calculations and store records in SQLite.
+This project will provide a browser-based service for preparing invoices, recording payments and issuing receipts. A FastAPI backend will manage calculations and store records and documents in a private Amazon S3 bucket.
 
 ## Current status
 
-The project structure and Python dependency definitions are in place. All application features below are planned. Implementation, application testing and cloud deployment have yet to begin.
+The project structure, storage design and Python dependency definitions are in place. All application features below are planned. Implementation, application testing and cloud deployment have yet to begin.
 
 ## Objectives
 
@@ -20,8 +20,8 @@ The project structure and Python dependency definitions are in place. All applic
 - **Calculations** — Calculate line totals, discounts, tax and the final amount due automatically.
 - **Invoice generation** — Assign each invoice a unique number and support preview, printing and PDF export.
 - **Payments and receipts** — Record full or partial payments, update the payment status automatically and generate receipts.
-- **History** — Store invoices and payments in SQLite and let users review previous invoices.
-- **Client and API** — Connect a responsive web interface to the REST API, validate inputs and display clear error messages.
+- **History** — Retrieve invoices, payment history and receipts from Amazon S3 for review.
+- **Client and API** — Connect a professional, responsive web interface to the REST API, validate inputs and display clear error messages.
 
 ## Proposed technology stack
 
@@ -29,7 +29,10 @@ The project structure and Python dependency definitions are in place. All applic
 | --- | --- |
 | Backend | Python 3.12, FastAPI and Uvicorn |
 | Web client | HTML, CSS and JavaScript |
-| Storage | SQLite |
+| Cloud object storage | Amazon S3, JSON records and Boto3 |
+| PDF generation | ReportLab |
+| AWS access | IAM role attached to EC2 |
+| Monitoring | Amazon CloudWatch |
 | Testing | Pytest |
 | Version control | Git and GitHub |
 | Hosting | Amazon EC2 running Ubuntu Linux |
@@ -41,6 +44,7 @@ app/
     __init__.py
     routes/         REST endpoints
     services/       Invoice and payment logic
+    storage/        Planned S3 integration
     models/         Data models
     static/
         css/
@@ -49,6 +53,7 @@ app/
     templates/      HTML templates
 tests/              Automated tests
 docs/
+    storage-architecture.md
     diagrams/
     screenshots/
 deployment/         Deployment templates and instructions
@@ -72,6 +77,16 @@ python -m pip check
 
 For later sessions, activate the existing environment with `source .venv/bin/activate`.
 
-## Intended deployment
+## Planned architecture and deployment
 
-The service will run on an Ubuntu Linux instance in Amazon EC2. The deployment will use a separate Python virtual environment built from the pinned dependencies. Uvicorn will serve the FastAPI application. SQLite records will reside on persistent storage, with credentials and runtime data kept outside version control.
+The HTML, CSS and JavaScript client will call the FastAPI REST service through HTTPS. Uvicorn will run the service on an Ubuntu instance in Amazon EC2. Only the backend will access the private S3 bucket, using Boto3 and temporary credentials from the EC2 IAM role. Amazon CloudWatch will collect operational metrics and application logs that exclude customer and payment details.
+
+S3 will provide persistent cloud object storage. Each invoice JSON record will include its payment history and receipt information. ReportLab will generate printable invoice and receipt PDFs for storage and retrieval.
+
+```text
+invoices/{invoice_id}.json
+invoice-pdfs/{invoice_id}.pdf
+receipt-pdfs/{receipt_id}.pdf
+```
+
+Unique invoice and receipt IDs will identify documents. A stable request ID will prevent duplicate payments on retries. Conditional writes will protect existing records from accidental replacement and concurrent updates. See the [storage architecture](docs/storage-architecture.md) for the update sequence and local testing plan.
