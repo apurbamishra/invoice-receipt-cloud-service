@@ -62,6 +62,15 @@ The service uses Python `Decimal` and `ROUND_HALF_UP` to the nearest NPR 0.01 fo
 - For preview, include an additional object such as `"preview": {"business":{"name":"Example Shop"},"customer":{"name":"Example Studio"},"invoice_date":"2026-04-15"}`. Both names and a valid calendar date are required. Each contact may include an address, a valid email and a phone number with 7–15 digits. Notes are optional inside `preview`.
 - Invalid requests return HTTP 422 with field locations and messages. Contact details are validated without being returned in the totals.
 
+## Invoice storage (Phase 6A)
+
+The backend now includes a standalone S3 adapter for creating, reading, listing, checking and updating invoice records. It has been tested with simulated S3 responses only. No live bucket is connected. The UI still produces unsaved drafts.
+
+- The adapter reads `AWS_REGION` and `S3_BUCKET_NAME` from the environment when configured. See [.env.example](.env.example) for the variable names. Local startup and tests need neither. Boto3 resolves credentials on first use.
+- Each `invoices/{invoice_id}.json` contains an INV-prefixed UUID, ISO dates and timestamps, both contacts, calculated items, NPR totals, notes, payment status, balance and payment history with receipt references. Monetary values use two-place decimal strings.
+- Conditional creation prevents replacement. Updates require the previous ETag. Conflicts require a fresh read and reconciliation. Listing is paginated and full history retrieval requires separate object reads. S3 has no multi-object transactions.
+- Future live integration needs an authorised private bucket, scoped EC2 IAM role, environment settings and separate cloud verification before the UI is connected. See the [storage architecture and example JSON](docs/storage-architecture.md).
+
 ## Automated tests
 
 Run the following commands from the project root. Pytest uses FastAPI's in-process test client, so a running server is unnecessary.
@@ -71,11 +80,13 @@ source .venv/bin/activate
 python -m pytest -q
 ```
 
-Pytest covers page rendering, static assets, health and calculation schemas, arithmetic, validation, preview inputs and error handling. To check the interface manually, try the Swagger example in Create Invoice and confirm that Back to Edit preserves the draft.
+Run `python -m pytest tests/test_storage.py -v` for the offline storage suite alone. Botocore Stubber simulates S3 while network connections and instance metadata are disabled.
+
+Pytest also covers page rendering, static assets, health and calculation schemas, arithmetic, validation, preview inputs and error handling. To check the interface manually, try the Swagger example in Create Invoice and confirm that Back to Edit preserves the draft.
 
 ## Remaining planned functionality
 
-- **Invoice generation** — Save invoices, assign unique invoice numbers and support printing and PDF export.
+- **Invoice generation** — Connect the form to the storage layer, assign permanent numbers on save and support printing and PDF export.
 - **Payments and receipts** — Record full or partial payments, update the payment status automatically and generate receipts.
 - **History** — Retrieve invoices, payment history and receipts from Amazon S3 for review.
 - **Hosting and monitoring** — Deploy the service on EC2 and monitor it with CloudWatch.
@@ -101,7 +112,7 @@ app/
     main.py         FastAPI application and static file serving
     routes/         Page, health and calculation endpoints
     services/       Decimal invoice calculations
-    storage/        Planned S3 integration
+    storage/        S3 adapter and storage errors
     models/         Pydantic request and response models
     static/
         css/
@@ -132,4 +143,4 @@ invoice-pdfs/{invoice_id}.pdf
 receipt-pdfs/{receipt_id}.pdf
 ```
 
-Unique invoice and receipt IDs will identify documents. A stable request ID will prevent duplicate payments on retries. Conditional writes will protect existing records from accidental replacement and concurrent updates. See the [storage architecture](docs/storage-architecture.md) for the update sequence and local testing plan.
+The storage model reserves unique request and receipt references for future payment retries.
