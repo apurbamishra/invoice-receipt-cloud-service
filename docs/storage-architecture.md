@@ -1,16 +1,16 @@
 # Invoice storage architecture
 
-## Phase 6A status
+## Phase 6C status
 
-InvoiceCloud uses a Python storage adapter for a **private Amazon S3 bucket**. The adapter and record format have been tested offline with simulated responses. No bucket has been connected or provisioned. The web application still previews drafts only. Neither startup nor `/health` nor `/calculate` constructs an S3 client.
+InvoiceCloud uses a Python storage adapter for a **private Amazon S3 bucket**. Phase 6A tested the adapter offline. Phase 6C verified it separately against a live bucket using a local browser-authenticated profile. The web application still previews drafts only. Neither startup nor `/health` nor `/calculate` constructs an S3 client.
 
 The original SQLite proposal would have tied storage to a database file on the host. S3 keeps objects independent of the EC2 instance and supports conditional replacement of individual objects. The trade-offs include whole-record rewrites, request latency and cost, and no relational queries or multi-object transactions. Large history searches may eventually require an index.
 
 ## Configuration and access
 
-`S3InvoiceStore.from_env()` reads `AWS_REGION` and `S3_BUCKET_NAME` from the process environment. Both must be non-empty. The blank [.env.example](../.env.example) documents the names only. No dotenv loader or access keys are required. The first storage operation creates the Boto3 client using its standard credential chain. Tests inject a stubbed client instead.
+`S3InvoiceStore.from_env()` reads `AWS_REGION` and `S3_BUCKET_NAME` from the process environment. Both must be non-empty. The blank [.env.example](../.env.example) documents the names only. No dotenv loader or access keys are required. The first storage operation creates the Boto3 client using its standard credential chain. Offline tests inject a stubbed client instead.
 
-For a future authorised integration, provision a private bucket in the configured region, keep Block Public Access enabled and attach an IAM role to EC2. Scope `s3:ListBucket` to the invoice prefix and `s3:GetObject` and `s3:PutObject` to invoice objects. A HEAD request needs read permission. Without sufficient listing permission a missing key can produce access denied, so the adapter never treats a 403 as proof of absence. Validate permissions, connectivity, conditional writes, error handling and recovery with isolated test objects before enabling a save route.
+For EC2 deployment, use a private bucket in the configured region, keep Block Public Access enabled and attach an IAM role to EC2. Scope `s3:ListBucket` to the invoice prefix and `s3:GetObject` and `s3:PutObject` to invoice objects. A HEAD request needs read permission. Without sufficient listing permission a missing key can produce access denied, so the adapter never treats a 403 as proof of absence. Validate permissions, connectivity, conditional writes, error handling and recovery with isolated test objects before enabling a save route.
 
 ## Object keys
 
@@ -71,4 +71,26 @@ See [AWS conditional write guidance](https://docs.aws.amazon.com/AmazonS3/latest
 
 ## Offline verification
 
-Run `python -m pytest tests/test_storage.py -v` in the project environment. Botocore Stubber checks operation parameters and supplies simulated responses and errors. Pytest disables metadata discovery, isolates AWS configuration and blocks outbound socket connections and DNS lookups. The suite exercises the SDK contract and local validation only. A separate, explicitly authorised live integration test is still required.
+Run `python -m pytest tests/test_storage.py -v` in the project environment. Botocore Stubber checks operation parameters and supplies simulated responses and errors. Pytest disables metadata discovery, isolates AWS configuration and blocks outbound socket connections and DNS lookups. The suite exercises the SDK contract and local validation only.
+
+## Live integration check
+
+**Each successful run writes and retains one new synthetic invoice.** Run only with explicit permission. The standalone module is outside Pytest discovery. Importing it or running the default tests does not trigger the live check.
+
+1. From the project root, activate the virtual environment and install the pinned requirements. The `boto3[crt]==1.45.6` extra with Botocore 1.45.6 resolves `awscrt==0.38.3` for browser authentication.
+2. Use AWS CLI v2.32.0 or newer and an authorised temporary session. If needed, run `aws login --profile invoicecloud-dev`. The profile needs HeadBucket access via ListBucket, invoice listing and object read/write permissions. A prefix-only list policy may prevent HeadBucket.
+3. Outside Git, prepare fictional JSON matching the `POST /calculate` request in Swagger, including the `preview` object with business and customer names and an ISO invoice date. Independently determine the expected NPR total. The tool replaces notes with a synthetic test marker and generates the ID itself.
+4. Replace the placeholders below. Confirm the bucket by typing its name twice. These settings apply only to this command.
+
+```sh
+AWS_PROFILE=invoicecloud-dev AWS_REGION=ap-southeast-2 \
+S3_BUCKET_NAME='<approved-bucket>' AWS_EC2_METADATA_DISABLED=true \
+python -m tools.live_s3 --confirm-live-write '<approved-bucket>' \
+  --expected-total '<expected-NPR-total>' < /path/outside/repository/fictional.json
+```
+
+The check verifies the calculated total and bucket region before conditional creation. It lists IDs without reading other invoice bodies. The only successful update changes the notes and automatic update timestamp. Each successful write creates a version when versioning is enabled. No deletes or policy changes are performed. After an interrupted run, inspect the printed key before deciding whether to repeat it. A new invocation generates a new ID.
+
+### Verified results
+
+On 23 December 2026 UTC the live check passed in `ap-southeast-2`. The initial record and ETag matched on retrieval. HEAD and listing confirmed the object. S3 rejected duplicate creation, accepted the notes update with a new ETag and rejected the old ETag. A final read validated the updated record and unchanged financial fields. The synthetic object was retained. No EC2 role, UI saving, real simultaneous writers or live multi-page listing were tested.

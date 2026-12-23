@@ -10,7 +10,7 @@ Cloud Computing Development coursework at Leeds Beckett University.
 - Create Invoice accepts business and customer information, an invoice date (today in the browser's local time), optional notes and editable product or service rows. Add and remove items, then set the discount and tax percentages.
 - The browser requests totals from FastAPI after a 300 ms pause in editing. Incomplete rows are excluded from live totals and must be completed or removed before preview. If the request fails, amounts clear and preview requires a successful retry.
 - Preview Invoice validates the full draft. Back to Edit preserves the form. Reset Form and Cancel ask for confirmation before discarding changes. Drafts exist only on the current page. They have no permanent number and do not update the dashboard.
-- The service indicator checks `GET /health` on load and every 30 seconds. Local operation and tests require no AWS credentials.
+- The service indicator checks `GET /health` on load and every 30 seconds. Local operation and the default Pytest suite require no AWS credentials.
 
 ## Run locally on macOS
 
@@ -62,14 +62,14 @@ The service uses Python `Decimal` and `ROUND_HALF_UP` to the nearest NPR 0.01 fo
 - For preview, include an additional object such as `"preview": {"business":{"name":"Example Shop"},"customer":{"name":"Example Studio"},"invoice_date":"2026-04-15"}`. Both names and a valid calendar date are required. Each contact may include an address, a valid email and a phone number with 7–15 digits. Notes are optional inside `preview`.
 - Invalid requests return HTTP 422 with field locations and messages. Contact details are validated without being returned in the totals.
 
-## Invoice storage (Phase 6A)
+## Invoice storage (Phase 6C)
 
-The backend now includes a standalone S3 adapter for creating, reading, listing, checking and updating invoice records. It has been tested with simulated S3 responses only. No live bucket is connected. The UI still produces unsaved drafts.
+The backend now includes a standalone S3 adapter for creating, reading, listing, checking and updating invoice records. Phase 6C verified the adapter against a live private S3 bucket using a single synthetic invoice. The UI still produces unsaved drafts.
 
 - The adapter reads `AWS_REGION` and `S3_BUCKET_NAME` from the environment when configured. See [.env.example](.env.example) for the variable names. Local startup and tests need neither. Boto3 resolves credentials on first use.
 - Each `invoices/{invoice_id}.json` contains an INV-prefixed UUID, ISO dates and timestamps, both contacts, calculated items, NPR totals, notes, payment status, balance and payment history with receipt references. Monetary values use two-place decimal strings.
 - Conditional creation prevents replacement. Updates require the previous ETag. Conflicts require a fresh read and reconciliation. Listing is paginated and full history retrieval requires separate object reads. S3 has no multi-object transactions.
-- Future live integration needs an authorised private bucket, scoped EC2 IAM role, environment settings and separate cloud verification before the UI is connected. See the [storage architecture and example JSON](docs/storage-architecture.md).
+- The [opt-in live check](docs/storage-architecture.md#live-integration-check) writes and retains a new synthetic record. It runs separately from Pytest. The deployed service will need its own scoped EC2 role.
 
 ## Automated tests
 
@@ -121,7 +121,8 @@ app/
         js/
         images/
     templates/      Shared layout and Jinja2 page templates
-tests/              Automated tests
+tests/              Offline automated tests
+tools/live_s3.py    Explicit live integration check
 docs/
     development.md
     storage-architecture.md
