@@ -12,6 +12,12 @@ Cloud Computing Development coursework at Leeds Beckett University.
 - Preview Invoice validates the full draft. Back to Edit preserves the form. Reset Form and Cancel ask before discarding changes. Save Invoice recalculates the draft on the server and opens the saved record with its permanent number, payment status and balance.
 - The service indicator checks `GET /health` every 30 seconds. Health, draft calculations, preview and the default tests work offline. Saving and retrieving records require S3 access.
 
+## Administrator access
+
+From the repository root run `.venv/bin/python -m tools.admin` once in an interactive Terminal. Choose a dedicated username and a unique password of 15–128 characters. The ignored mode-0600 .env stores ADMIN_USERNAME, an Argon2id ADMIN_PASSWORD_HASH, SESSION_SECRET and APP_ORIGIN. Never source this file in a shell. The local launcher waits for setup. For rotation stop the service, secure the old file outside the checkout, rerun setup and restart.
+
+Use [Sign in](http://127.0.0.1:8000/login). Sessions expire after 30 minutes or logout. Only static assets, sign-in and health are public. Swagger requires login. API clients must retain the session cookie from POST /login (JSON username and password) and send the exact Origin header on every unsafe method, including login and POST /logout. SameSite Strict cookies and exact origin validation protect against CSRF. Maximum body size is 512 KiB, login 4 KiB, invoice 200 items. See [deployment guidance](deployment/README.md).
+
 ## Run locally on macOS
 
 Use Python 3.12. From the project root, run `python3.12 -m venv .venv` only if the virtual environment does not already exist. Then install or update the pinned dependencies.
@@ -27,7 +33,7 @@ Start Uvicorn on loopback only. The app has no user authentication. For cloud ac
 ```sh
 source .venv/bin/activate
 AWS_PROFILE='<profile>' AWS_REGION='<region>' S3_BUCKET_NAME='<private-bucket>' \
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m tools.local
 ```
 
 | Local page | URL |
@@ -167,4 +173,4 @@ Under `/api/invoices/{invoice_id}` the following routes use full identifiers.
 - GET `/payments` returns historical receipts. GET `/receipts/{receipt_id}` returns one receipt.
 - GET `/pdf` and GET `/receipts/{receipt_id}/pdf` generate or retrieve private PDFs on demand. These reads can write derived PDF objects.
 
-For future EC2 hosting use the pinned requirements and an instance role with scoped S3 list and object read/write access for invoices and both PDF prefixes. Add user authentication and authorisation before exposing the service.
+For future EC2 hosting use the pinned requirements and an instance role with scoped S3 list and object read/write access for invoices and both PDF prefixes. See the [deployment checklist](deployment/README.md).
