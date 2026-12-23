@@ -17,7 +17,7 @@ def test_dashboard(client):
         "Payment Status",
     ):
         assert label in response.text
-    assert response.text.count("NPR") == 3
+    assert response.text.count("<dd>—</dd>") == 4
 
 
 def test_create_invoice(client):
@@ -37,15 +37,17 @@ def test_create_invoice(client):
     assert 'value="NPR" readonly' in response.text
 
 
-def test_invoice_history_placeholder(client):
+def test_invoice_history(client):
     path = "/invoice-history"
     heading = "Invoice History"
     assert path in client.get("/").text
     response = client.get(path)
     assert response.status_code == 200
     assert f"<h1>{heading}</h1>" in response.text
-    assert "In development" in response.text
-    assert "Back to dashboard" in response.text
+    assert "In development" not in response.text
+    for label in ("Search invoices", "From date", "To date", "Clear filters", "Balance",
+                  "Amount Paid", "Payment Status", "Previous", "Next", "Loading invoices"):
+        assert label in response.text
 
 
 @pytest.mark.parametrize(

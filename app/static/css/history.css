@@ -1,0 +1,56 @@
+.filters {
+  display: grid;
+  grid-template-columns: minmax(215px, 2fr) repeat(3, minmax(140px, 1fr)) auto;
+  gap: 16px;
+  align-items: end;
+  margin-bottom: var(--gap);
+  padding: 22px;
+}
+.filters label { font-size: .875rem; font-weight: 600; min-width: 0; }
+.filters input, .filters select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  height: 42px;
+  padding: 0 10px;
+  font: 400 .9rem system-ui;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #cfd8e7;
+  border-radius: 8px;
+}
+#count, #list-status, #pagination { font-size: .875rem; color: var(--muted); }
+#list-status:not(:empty) { padding: 32px 16px; text-align: center; }
+.records { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.records td { padding: 20px 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.records td:first-child { width: 21%; padding-left: 24px; font-weight: 600; word-break: break-all; }
+.records td:last-child { text-align: right; padding-right: 24px; }
+.records td:nth-child(3) { white-space: nowrap; }
+.records a { color: var(--blue-dark); font-weight: 600; padding-block: 10px; }
+.records a:hover { text-decoration: underline; }
+.records small { display: block; word-break: normal; color: var(--muted); margin-top: 5px; font-weight: 500; }
+#pagination:not([hidden]) { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 18px; }
+.metric dd { overflow-wrap: anywhere; }
+@media (max-width: 1250px) {
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters button { justify-self: start; }
+  .records:not([hidden]), .records tbody, .records tr { display: block; }
+  .records thead { display: none; }
+  .records tr { padding: 14px 20px; border-top: 1px solid var(--line); }
+  .records tr td, .records tr td:first-child, .records tr td:last-child {
+    display: grid;
+    grid-template-columns: 35% 1fr;
+    text-align: right;
+    border: none;
+    width: auto;
+    padding: 5px 0;
+    justify-items: end;
+  }
+  .records td::before { content: attr(data-label); justify-self: start; text-align: left; font-weight: 500; color: var(--muted); }
+  .records small { grid-column: 2; }
+  .records a { padding: 0; }
+}
+@media (max-width: 560px) {
+  .filters { grid-template-columns: 1fr; padding: 16px; }
+  .recent header, #pagination { flex-wrap: wrap; }
+}

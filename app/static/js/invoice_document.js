@@ -1,5 +1,5 @@
-export function money(amount) {
-  return "NPR " + amount.replace(/\B(?=(\d{3})+\.)/g, ",");
+export function money(amount, currency = "NPR ") {
+  return currency + amount.replace(/\B(?=(\d{3})+\.)/g, ",");
 }
 
 export function totals(section, result) {

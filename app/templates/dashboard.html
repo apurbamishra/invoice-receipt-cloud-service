@@ -1,5 +1,8 @@
 {% extends "base.html" %}
-{% from "icons.html" import empty_invoice %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/history.css') }}">
+  <script type="module" src="{{ url_for('static', path='js/history.js') }}"></script>
+{% endblock %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
   <div class="page-heading">
@@ -19,11 +22,7 @@
     ] %}
       <div class="card metric">
         <dt><span class="badge {{ glyph }}">{{ icon(glyph, 23) }}</span>{{ label }}</dt>
-        <dd>
-          {% if loop.first %}{{ invoices | length }}
-          {% elif not invoices %}<span class="currency">NPR</span> 0.00
-          {% endif %}
-        </dd>
+        <dd>—</dd>
       </div>
     {% endfor %}
   </dl>
@@ -33,33 +32,7 @@
       <h2 id="recent-title">Recent Invoices</h2>
       <a href="{{ url_for('invoice_history') }}">View history {{ icon('arrow', 17) }}</a>
     </header>
-    <table aria-labelledby="recent-title">
-      <thead>
-        <tr>
-          <th scope="col">Invoice Number</th>
-          <th scope="col">Customer Name</th>
-          <th scope="col">Date</th>
-          <th scope="col">Total Amount</th>
-          <th scope="col">Payment Status</th>
-          <th scope="col">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% if not invoices %}
-          <tr>
-            <td colspan="6">
-              <div class="empty">
-                {{ empty_invoice() }}
-                <h3>No invoices yet</h3>
-                <p>Your recent invoices will appear here.</p>
-                <a class="button outline" href="{{ url_for('create_invoice') }}">
-                  {{ icon('plus', 18) }} Create first invoice
-                </a>
-              </div>
-            </td>
-          </tr>
-        {% endif %}
-      </tbody>
-    </table>
+    {% set dashboard = true %}
+    {% include "invoice_list.html" %}
   </section>
 {% endblock %}

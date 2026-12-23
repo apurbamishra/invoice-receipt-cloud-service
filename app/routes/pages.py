@@ -11,8 +11,7 @@ templates = Jinja2Templates(directory=Path(__file__).parents[1] / "templates")
 
 @router.get("/")
 async def dashboard(request: Request):
-    # The empty collection is the starting state until invoice storage is available.
-    return templates.TemplateResponse(request, "dashboard.html", {"invoices": []})
+    return templates.TemplateResponse(request, "dashboard.html")
 
 
 @router.get("/create-invoice")

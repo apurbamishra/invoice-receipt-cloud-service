@@ -1,0 +1,29 @@
+{% from "icons.html" import empty_invoice %}
+<p id="list-status" role="status">Loading invoices…</p>
+<table class="records" aria-label="Saved invoices" hidden>
+  <thead>
+    <tr>
+      <th scope="col">Invoice Number</th>
+      <th scope="col">Customer Name</th>
+      <th scope="col">Invoice Date</th>
+      <th scope="col">Total Amount</th>
+      {% if not dashboard %}
+        <th scope="col">Amount Paid</th>
+        <th scope="col">Balance</th>
+      {% endif %}
+      <th scope="col">Payment Status</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+<div id="no-records" hidden>
+  <div class="empty">
+    {{ empty_invoice() }}
+    <h3>No invoices yet</h3>
+    <p>Your saved invoices will appear here.</p>
+    <a class="button outline" href="{{ url_for('create_invoice') }}">
+      {{ icon('plus', 18) }} Create first invoice
+    </a>
+  </div>
+</div>

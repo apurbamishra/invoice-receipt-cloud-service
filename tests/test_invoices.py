@@ -128,3 +128,39 @@ def test_storage_failure(client, store, monkeypatch):
     for result in (submit(client), client.get(API), client.get(API + "/INV-" + uuid4().hex)):
         assert result.status_code == 503
         assert "internal diagnostic" not in result.text
+
+
+def test_retry_after_lost_response(client, store, monkeypatch):
+    create = store.create
+
+    def lose_response(record):
+        create(record)
+        raise StorageUnavailable
+
+    key = str(uuid4())
+    monkeypatch.setattr(store, "create", lose_response)
+    assert submit(client, key=key).status_code == 503
+    monkeypatch.setattr(store, "create", create)
+    retry = submit(client, key=key)
+    assert retry.status_code == 200
+    assert list(store.records) == [retry.json()["invoice_id"]]
+
+
+def test_synthetic_summary_excludes_contact_details(client, store):
+    preview = dict(DRAFT["preview"], notes="SYNTHETIC TEST DATA | Offline",
+                   customer={"name": "Studio", "email": "example@example.org"})
+    assert submit(client, dict(DRAFT, preview=preview)).status_code == 201
+    row = client.get(API).json()["items"][0]
+    assert row["synthetic"] is True
+    assert "example@example.org" not in str(row)
+    assert "notes" not in row
+
+
+def test_openapi_contract(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "get" in paths[API + "/{invoice_id}"]
+    assert "get" in paths[API]
+    create = paths[API]["post"]
+    assert create["parameters"][0]["name"].lower() == "idempotency-key"
+    assert create["parameters"][0]["required"]
+    assert {"200", "201", "409", "422", "503"} <= create["responses"].keys()

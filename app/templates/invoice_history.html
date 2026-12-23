@@ -1,4 +1,40 @@
-{% extends "placeholder.html" %}
+{% extends "base.html" %}
 {% block title %}Invoice History{% endblock %}
-{% block glyph %}history{% endblock %}
-{% block description %}Browsing past invoices will be available in a later phase.{% endblock %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/history.css') }}">
+  <script type="module" src="{{ url_for('static', path='js/history.js') }}"></script>
+{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Invoice History</h1>
+    <p>Search saved invoices and review outstanding balances.</p>
+  </div>
+  <a class="button primary" href="{{ url_for('create_invoice') }}">{{ icon('plus') }} Create Invoice</a>
+</div>
+<form class="card filters" id="filters" role="search">
+  <label>Search invoices
+    <input type="search" name="q" placeholder="Invoice number or customer">
+  </label>
+  <label>Payment status
+    <select name="status">
+      <option value="">All statuses</option>
+      <option value="unpaid">Unpaid</option>
+      <option value="partial">Partial</option>
+      <option value="paid">Paid</option>
+    </select>
+  </label>
+  <label>From date<input type="date" name="start"></label>
+  <label>To date<input type="date" name="end"></label>
+  <button class="button outline" type="reset">Clear filters</button>
+</form>
+<section class="card recent">
+  <header><h2>Saved Invoices</h2><span id="count"></span></header>
+  {% include "invoice_list.html" %}
+  <nav hidden id="pagination" aria-label="History pages">
+    <button class="button outline" id="previous">Previous</button>
+    <span id="page"></span>
+    <button class="button outline" id="next">Next</button>
+  </nav>
+</section>
+{% endblock %}
