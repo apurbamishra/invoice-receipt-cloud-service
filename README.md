@@ -2,15 +2,15 @@
 
 Cloud Computing Development coursework at Leeds Beckett University.
 
-**InvoiceCloud** is a browser-based FastAPI project for preparing invoices, recording payments and issuing receipts.
+**InvoiceCloud** is a browser-based FastAPI service for calculating, saving and reviewing invoices. Payment recording and receipt generation are planned.
 
 ## Current functionality
 
-- The responsive dashboard has a collapsible sidebar, an empty recent invoices table and four summary cards. Invoice History remains a placeholder.
+- The dashboard shows totals and the five newest saved invoices. Invoice History supports customer and invoice number search, payment status, inclusive date ranges and pagination. Both views include labelled synthetic records.
 - Create Invoice accepts business and customer information, an invoice date (today in the browser's local time), optional notes and editable product or service rows. Add and remove items, then set the discount and tax percentages.
 - The browser requests totals from FastAPI after a 300 ms pause in editing. Incomplete rows are excluded from live totals and must be completed or removed before preview. If the request fails, amounts clear and preview requires a successful retry.
-- Preview Invoice validates the full draft. Back to Edit preserves the form. Reset Form and Cancel ask for confirmation before discarding changes. Drafts exist only on the current page. They have no permanent number and do not update the dashboard.
-- The service indicator checks `GET /health` on load and every 30 seconds. Local operation and the default Pytest suite require no AWS credentials.
+- Preview Invoice validates the full draft. Back to Edit preserves the form. Reset Form and Cancel ask before discarding changes. Save Invoice recalculates the draft on the server and opens the saved record with its permanent number, payment status and balance.
+- The service indicator checks `GET /health` every 30 seconds. Health, draft calculations, preview and the default tests work offline. Saving and retrieving records require S3 access.
 
 ## Run locally on macOS
 
@@ -22,10 +22,11 @@ python -m pip install -r requirements.txt
 python -m pip check
 ```
 
-Start the app from the project root. For later sessions, only these commands are needed.
+Start Uvicorn on loopback only. The app has no user authentication. For cloud access, use an authorised temporary AWS session (see [authentication](docs/storage-architecture.md#live-integration-check)). Replace the profile, region and bucket placeholders below. Omit the environment variables for offline draft work.
 
 ```sh
 source .venv/bin/activate
+AWS_PROFILE='<profile>' AWS_REGION='<region>' S3_BUCKET_NAME='<private-bucket>' \
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -33,6 +34,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 | --- | --- |
 | Dashboard | [http://127.0.0.1:8000/](http://127.0.0.1:8000/) |
 | Create Invoice | [http://127.0.0.1:8000/create-invoice](http://127.0.0.1:8000/create-invoice) |
+| Invoice History | [http://127.0.0.1:8000/invoice-history](http://127.0.0.1:8000/invoice-history) |
 | Swagger UI | [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) |
 | Health JSON | [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health) |
 
@@ -62,9 +64,17 @@ The service uses Python `Decimal` and `ROUND_HALF_UP` to the nearest NPR 0.01 fo
 - For preview, include an additional object such as `"preview": {"business":{"name":"Example Shop"},"customer":{"name":"Example Studio"},"invoice_date":"2026-04-15"}`. Both names and a valid calendar date are required. Each contact may include an address, a valid email and a phone number with 7–15 digits. Notes are optional inside `preview`.
 - Invalid requests return HTTP 422 with field locations and messages. Contact details are validated without being returned in the totals.
 
-## Invoice storage (Phase 6C)
+## Invoice storage and API
 
-The backend now includes a standalone S3 adapter for creating, reading, listing, checking and updating invoice records. Phase 6C verified the adapter against a live private S3 bucket using a single synthetic invoice. The UI still produces unsaved drafts.
+Use [Swagger UI](http://127.0.0.1:8000/docs) for schemas and examples. Executing POST creates a permanent object. To check existing data without writing, use GET or open Invoice History and select View.
+
+| Method and path | Behaviour |
+| --- | --- |
+| `POST /api/invoices` | Send the calculation body with required `preview` and a fresh UUID4 in `Idempotency-Key`. Returns the record and Location (201), or the original record (200) for an unchanged retry. |
+| `GET /api/invoices` | Returns summaries newest first, match count and aggregate totals. Optional `q`, `status` (unpaid, partial, paid), `start` and `end` (YYYY-MM-DD), `page` (default 1), `page_size` (1–100, default 10). |
+| `GET /api/invoices/{invoice_id}` | Returns one complete invoice. Use `/invoices/{invoice_id}` for the HTML view. |
+
+Invalid inputs return 422, missing invoices 404, conflicting submissions 409 and unavailable storage 503. If a save is uncertain, retry the unchanged preview or check history before editing or reloading. A new draft gets a new submission key.
 
 - The adapter reads `AWS_REGION` and `S3_BUCKET_NAME` from the environment when configured. See [.env.example](.env.example) for the variable names. Local startup and tests need neither. Boto3 resolves credentials on first use.
 - Each `invoices/{invoice_id}.json` contains an INV-prefixed UUID, ISO dates and timestamps, both contacts, calculated items, NPR totals, notes, payment status, balance and payment history with receipt references. Monetary values use two-place decimal strings.
@@ -86,9 +96,9 @@ Pytest also covers page rendering, static assets, health and calculation schemas
 
 ## Remaining planned functionality
 
-- **Invoice generation** — Connect the form to the storage layer, assign permanent numbers on save and support printing and PDF export.
+- **Invoice output** — Support printing and PDF export.
 - **Payments and receipts** — Record full or partial payments, update the payment status automatically and generate receipts.
-- **History** — Retrieve invoices, payment history and receipts from Amazon S3 for review.
+- **History** — Include payment history and receipt retrieval.
 - **Hosting and monitoring** — Deploy the service on EC2 and monitor it with CloudWatch.
 
 ## Current and planned technology stack
@@ -112,8 +122,8 @@ See the [development guide](docs/development.md) for architecture, testing and G
 ```text
 app/
     main.py         FastAPI application and static file serving
-    routes/         Page, health and calculation endpoints
-    services/       Decimal invoice calculations
+    routes/         Page, health, calculation and invoice endpoints
+    services/       Decimal calculations, conditional saves and history queries
     storage/        S3 adapter and storage errors
     models/         Pydantic request and response models
     static/
@@ -138,7 +148,7 @@ pytest.ini          Test discovery and project imports
 
 The HTML, CSS and JavaScript client will call the FastAPI REST service through HTTPS. Uvicorn will run the service on an Ubuntu instance in Amazon EC2. Only the backend will access the private S3 bucket, using Boto3 and temporary credentials from the EC2 IAM role. Amazon CloudWatch will collect operational metrics and application logs that exclude customer and payment details.
 
-S3 will provide persistent cloud object storage. Each invoice JSON record will include its payment history and receipt information. ReportLab will generate printable invoice and receipt PDFs for storage and retrieval.
+S3 stores complete invoice records including payment history. ReportLab is planned for printable invoices and receipts.
 
 ```text
 invoices/{invoice_id}.json

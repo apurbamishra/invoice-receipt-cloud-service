@@ -1,8 +1,8 @@
 # Invoice storage architecture
 
-## Phase 6C status
+## Phase 7 status
 
-InvoiceCloud uses a Python storage adapter for a **private Amazon S3 bucket**. Phase 6A tested the adapter offline. Phase 6C verified it separately against a live bucket using a local browser-authenticated profile. The web application still previews drafts only. Neither startup nor `/health` nor `/calculate` constructs an S3 client.
+InvoiceCloud uses a Python storage adapter for a **private Amazon S3 bucket**. Phase 6A tested the adapter offline. Phase 6C verified it separately against a live bucket using a local browser-authenticated profile. The web application now saves and reads records through the [invoice API](../README.md#invoice-storage-and-api). Neither startup nor `/health` nor `/calculate` constructs an S3 client.
 
 The original SQLite proposal would have tied storage to a database file on the host. S3 keeps objects independent of the EC2 instance and supports conditional replacement of individual objects. The trade-offs include whole-record rewrites, request latency and cost, and no relational queries or multi-object transactions. Large history searches may eventually require an index.
 
@@ -20,7 +20,7 @@ For EC2 deployment, use a private bucket in the configured region, keep Block Pu
 | `invoice-pdfs/{invoice_id}.pdf` | Reserved for future invoice PDFs |
 | `receipt-pdfs/{receipt_id}.pdf` | Reserved for future receipt PDFs |
 
-The explicit `new_invoice(request)` factory takes a validated calculation request with preview details. It generates an `INV-` ID using a random UUID4 in 32 lowercase hexadecimal digits. No listing or counter is involved. The factory creates an in-memory record only. The preview endpoint never calls it.
+The explicit `new_invoice(request)` factory takes a validated calculation request with preview details. It uses a random UUID4 by default or an identifier supplied by the save service. Both use `INV-` followed by 32 lowercase hexadecimal digits. No listing or counter is involved. The factory creates an in-memory record only. The preview endpoint never calls it.
 
 ## Invoice JSON
 
@@ -65,9 +65,19 @@ Future payment entries reserve `request_id`, `amount`, `paid_at` and `receipt_id
 - `update(record, etag)` advances the update timestamp and requires the previous ETag in `IfMatch`. Both writes return the record and new ETag. A stale version or competing write raises a conflict. Reload and reconcile before retrying. Never replace a conflict with an unconditional write.
 - If a future payment write has an uncertain outcome, reread the record and check the original request ID before applying another update. Store payment and receipt references together. Generate PDFs separately and retry failed uploads without repeating the payment.
 
-The synchronous adapter is independent of FastAPI. Future async routes should run blocking storage operations in a worker thread. Typed storage exceptions distinguish configuration, invalid IDs or records, missing invoices, denied access, unavailable storage and conflicts. They omit underlying AWS diagnostics.
+The synchronous adapter is independent of FastAPI. Synchronous FastAPI routes run blocking storage operations in worker threads. Typed storage exceptions distinguish configuration, invalid IDs or records, missing invoices, denied access, unavailable storage and conflicts. They omit underlying AWS diagnostics.
 
 See [AWS conditional write guidance](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html).
+
+## Saving and browsing
+
+The browser keeps a UUID4 submission key with the validated draft in page memory and disables both preview actions during a save. The service derives a stable UUID5 from the namespaced key, recalculates amounts and issues a conditional create. On a duplicate it compares the stored contacts, date, notes, calculated items and rates. A matching retry recovers the record even after server restart. A conflicting body returns 409. Reloading the editor loses the draft and key. Check history after an uncertain outcome before starting over.
+
+History walks every S3 listing page. A bounded per-process cache stores up to 1,024 summaries keyed by store, invoice ID and listing ETag. Changed objects require fresh reads. Search and invoice-date filters apply before sorting by creation time and slicing the requested page. Dashboard totals cover all matches. Cold queries require a GET per invoice and each query still lists the prefix. Concurrent changes can shift page boundaries. Larger datasets may require a separate index.
+
+### Phase 7 verification
+
+On 23 December 2026 UTC a browser preview and save created one additional synthetic object. The stored JSON matched the API record with NPR 5,898.60 outstanding, zero paid and an empty payment history. After restarting Uvicorn both invoices were retrievable. Combined customer, status and date filters selected the new row. The Phase 6C ETag was unchanged. Pagination and failed-response retries were tested offline.
 
 ## Offline verification
 
