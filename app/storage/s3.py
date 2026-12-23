@@ -134,6 +134,11 @@ class S3InvoiceStore:
         return True
 
     def list_invoice_ids(self) -> Iterator[str]:
+        for invoice_id, _ in self.list_invoice_versions():
+            yield invoice_id
+
+    def list_invoice_versions(self) -> Iterator[tuple[str, str]]:
+        """List current IDs with their ETags, following every continuation token."""
         with storage_errors("list"):
             paginator = self.client.get_paginator("list_objects_v2")
             for page in paginator.paginate(Bucket=self.bucket, Prefix=PREFIX):
@@ -141,7 +146,7 @@ class S3InvoiceStore:
                     key = obj["Key"]
                     invoice_id = key.removeprefix(PREFIX).removesuffix(".json")
                     if re.fullmatch(ID_PATTERN, invoice_id) and invoice_key(invoice_id) == key:
-                        yield invoice_id
+                        yield invoice_id, obj.get("ETag", "")
 
     def list_invoices(self) -> Iterator[StoredInvoice]:
         for invoice_id in self.list_invoice_ids():

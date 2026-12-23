@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal, localcontext
 from typing import Annotated, Literal, Self
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_serializer, model_validator
 
@@ -28,7 +28,7 @@ class PaymentEntry(BaseModel):
 
 
 class InvoiceRecord(CalculationResponse):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", json_schema_extra={})
 
     invoice_id: str = Field(pattern=ID_PATTERN)
     created_at: AwareDatetime
@@ -82,8 +82,8 @@ class InvoiceRecord(CalculationResponse):
         return self
 
 
-def new_invoice(request: CalculationRequest) -> InvoiceRecord:
-    """Build a new record only when a future caller explicitly requests creation."""
+def new_invoice(request: CalculationRequest, *, identifier: UUID | None = None) -> InvoiceRecord:
+    """Build a new record only when a caller explicitly requests creation."""
     if request.preview is None:
         raise ValueError("Invoice details are required")
     totals = calculate_invoice(request)
@@ -91,7 +91,7 @@ def new_invoice(request: CalculationRequest) -> InvoiceRecord:
     return InvoiceRecord(
         **request.preview.model_dump(),
         **totals.model_dump(),
-        invoice_id=f"INV-{uuid4().hex}",
+        invoice_id=f"INV-{(identifier or uuid4()).hex}",
         created_at=now,
         updated_at=now,
         paid_amount=Decimal("0.00"),
