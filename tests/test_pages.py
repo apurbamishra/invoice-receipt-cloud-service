@@ -67,3 +67,14 @@ def test_static_assets(client, page, path, mime):
 
 def test_unknown_route(client):
     assert client.get("/missing").status_code == 404
+
+
+def test_saved_invoice_page(client):
+    assert "Save Invoice" in client.get("/create-invoice").text
+    number = "INV-" + "1" * 32
+    page = client.get("/invoices/" + number)
+    assert page.status_code == 200
+    for label in (number, "Amount paid", "Outstanding balance", "Back to History"):
+        assert label in page.text
+    assert "Unsaved draft" not in page.text
+    assert client.get("/invoices/invalid").status_code == 422

@@ -329,3 +329,16 @@ th:last-child { text-align: right; padding-right: 24px; }
 @media (prefers-reduced-motion: reduce) {
   button, a { transition: none; }
 }
+
+.payment {
+  display: inline-block;
+  border-radius: 20px;
+  padding: 4px 11px;
+  font-size: .8125rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.payment.unpaid { color: #914508; background: #fff1db; }
+.payment.partial { color: #2248ab; background: #e9efff; }
+.payment.paid { color: #086549; background: #def7ed; }
+button:disabled { opacity: .6; cursor: default; }

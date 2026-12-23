@@ -27,7 +27,7 @@
           ('invoice_history', 'Invoice History', 'history')
       ] %}
         <a class="nav-link" href="{{ url_for(route) }}" aria-label="{{ label }}" title="{{ label }}"
-           {% if request.scope.route.name == route %}aria-current="page"{% endif %}>
+           {% if request.scope.route.name == route or (route == 'invoice_history' and request.scope.route.name == 'invoice_details') %}aria-current="page"{% endif %}>
           {{ icon(glyph) }}<span>{{ label }}</span>
         </a>
       {% endfor %}

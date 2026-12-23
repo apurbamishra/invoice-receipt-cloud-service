@@ -1,3 +1,5 @@
+import { money, totals, renderDocument } from "./invoice_document.js";
+
 const form = document.querySelector("#invoice-form");
 const rows = document.querySelector("#item-rows");
 const preview = document.querySelector("#preview");
@@ -99,19 +101,6 @@ function readContact(person) {
 }
 
 // Group server-formatted decimal strings without passing amounts through a float.
-function money(amount) {
-  return "NPR " + amount.replace(/\B(?=(\d{3})+\.)/g, ",");
-}
-
-function totals(section, result) {
-  for (const node of section.querySelectorAll("[data-total]")) {
-    node.textContent = result ? money(result[node.dataset.total]) : "—";
-  }
-  for (const node of section.querySelectorAll("[data-rate]")) {
-    node.textContent = result ? "(" + result[node.dataset.rate] + "%)" : "";
-  }
-}
-
 let debounce;
 let pending;
 let editingPosition = 0;
@@ -183,7 +172,7 @@ async function calculate(forPreview) {
     });
     totals(form, result);
     feedback(partial ? "Totals include complete items only." : "");
-    if (forPreview) showPreview(result);
+    if (forPreview) showPreview(payload, result);
   } catch {
     if (request !== pending) return;
     clearAmounts();
@@ -197,29 +186,20 @@ async function calculate(forPreview) {
   }
 }
 
-function showPreview(result) {
-  for (const node of preview.querySelectorAll("[data-field]")) {
-    node.textContent = form.elements[node.dataset.field].value.trim();
+const save = document.querySelector("#save");
+const edit = document.querySelector("#edit");
+const saveStatus = document.querySelector("#save-status");
+let body;
+let submissionKey;
+
+function showPreview(payload, result) {
+  const next = JSON.stringify(payload);
+  if (body !== next) {
+    body = next;
+    submissionKey = crypto.randomUUID();
+    saveStatus.textContent = "";
   }
-  preview.querySelector("#preview-notes").hidden = !form.elements.notes.value.trim();
-  const issued = preview.querySelector("time");
-  issued.dateTime = date.value;
-  issued.textContent = date.valueAsDate.toLocaleDateString("en-GB", {
-    dateStyle: "long", timeZone: "UTC",
-  });
-  const table = preview.querySelector("tbody");
-  table.replaceChildren();
-  const labels = preview.querySelectorAll("th");
-  for (const item of result.items) {
-    const row = table.insertRow();
-    const cells = [item.description, item.quantity, money(item.unit_price), money(item.line_amount)];
-    cells.forEach((value, index) => {
-      const cell = row.insertCell();
-      cell.dataset.label = labels[index].textContent;
-      cell.textContent = value;
-    });
-  }
-  totals(preview, result);
+  renderDocument(preview, payload.preview, result);
   editingPosition = window.scrollY;
   form.hidden = true;
   preview.hidden = false;
@@ -227,7 +207,7 @@ function showPreview(result) {
   window.scrollTo(0, 0);
 }
 
-document.querySelector("#edit").addEventListener("click", () => {
+edit.addEventListener("click", () => {
   preview.hidden = true;
   form.hidden = false;
   previewButton.focus({ preventScroll: true });
@@ -297,4 +277,34 @@ document.querySelector("#cancel").addEventListener("click", event => {
     return;
   }
   window.removeEventListener("beforeunload", warnOnExit);
+});
+
+save.addEventListener("click", async () => {
+  if (save.disabled) return;
+  save.disabled = edit.disabled = true;
+  saveStatus.textContent = "Saving invoice…";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": submissionKey },
+      body, signal: controller.signal,
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      saveStatus.textContent = response.status === 422
+        ? "Check the invoice details using Back to Edit."
+        : "Save unconfirmed. Check Invoice History or retry this unchanged draft.";
+    } else {
+      window.removeEventListener("beforeunload", warnOnExit);
+      location.replace("/invoices/" + encodeURIComponent(result.invoice_id) + "#saved");
+      return;
+    }
+  } catch {
+    saveStatus.textContent = "Connection lost. Retry this unchanged draft to confirm the save.";
+  } finally {
+    clearTimeout(timer);
+  }
+  save.disabled = edit.disabled = false;
 });

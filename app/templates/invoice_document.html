@@ -1,0 +1,48 @@
+  <article class="card document">
+    <header>
+      <div>
+        <h2>Invoice</h2>
+        {% if invoice_id %}
+          <p class="number">{{ invoice_id }}</p>
+          <span class="payment"></span>
+        {% else %}
+          <span class="draft">Unsaved draft</span>
+        {% endif %}
+      </div>
+      <div class="issued">Invoice date<time></time></div>
+    </header>
+    <div class="parties">
+      {% for person, label in [('business', 'From'), ('customer', 'Bill to')] %}
+        <section>
+          <h3>{{ label }}</h3>
+          {% for field in ['name', 'address', 'email', 'phone'] %}
+            <p data-field="{{ person }}_{{ field }}"></p>
+          {% endfor %}
+        </section>
+      {% endfor %}
+    </div>
+    <table aria-label="Invoice items">
+      <thead>
+        <tr>
+          <th scope="col">Description</th>
+          <th scope="col">Quantity</th>
+          <th scope="col">Unit price</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div class="document-bottom">
+      <section id="preview-notes">
+        <h3>Notes</h3>
+        <p data-field="notes"></p>
+      </section>
+      {{ totals() }}
+      {% if invoice_id %}
+        <dl class="invoice-totals settlement">
+          <div><dt>Amount paid</dt><dd data-total="paid_amount"></dd></div>
+          <div><dt>Outstanding balance</dt><dd data-total="outstanding_balance"></dd></div>
+        </dl>
+      {% endif %}
+    </div>
+  </article>

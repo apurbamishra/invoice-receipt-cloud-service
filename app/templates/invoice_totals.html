@@ -1,0 +1,13 @@
+{% macro totals() %}
+<dl class="invoice-totals">
+  {% for key, label in [('subtotal', 'Subtotal'), ('discount_amount', 'Discount'),
+                        ('taxable_amount', 'Taxable amount'), ('tax_amount', 'Tax'),
+                        ('grand_total', 'Grand total')] %}
+    <div>
+      <dt>{{ label }}{% if key in ('discount_amount', 'tax_amount') %}
+        <span data-rate="{{ key.replace('_amount', '_percentage') }}"></span>{% endif %}</dt>
+      <dd data-total="{{ key }}">—</dd>
+    </div>
+  {% endfor %}
+</dl>
+{% endmacro %}

@@ -1,43 +1,11 @@
 <section id="preview" aria-labelledby="preview-title" hidden>
   <div class="page-heading">
     <h1 id="preview-title" tabindex="-1">Invoice Preview</h1>
-    <button type="button" class="button outline" id="edit">{{ icon('arrow', 18) }} Back to Edit</button>
+    <div class="save-actions">
+      <button type="button" class="button outline" id="edit">{{ icon('arrow', 18) }} Back to Edit</button>
+      <button type="button" class="button primary" id="save">{{ icon('file', 18) }} Save Invoice</button>
+    </div>
   </div>
-  <article class="card document">
-    <header>
-      <div>
-        <h2>Invoice</h2>
-        <span class="draft">Unsaved draft</span>
-      </div>
-      <div class="issued">Invoice date<time></time></div>
-    </header>
-    <div class="parties">
-      {% for person, label in [('business', 'From'), ('customer', 'Bill to')] %}
-        <section>
-          <h3>{{ label }}</h3>
-          {% for field in ['name', 'address', 'email', 'phone'] %}
-            <p data-field="{{ person }}_{{ field }}"></p>
-          {% endfor %}
-        </section>
-      {% endfor %}
-    </div>
-    <table aria-label="Invoice items">
-      <thead>
-        <tr>
-          <th scope="col">Description</th>
-          <th scope="col">Quantity</th>
-          <th scope="col">Unit price</th>
-          <th scope="col">Amount</th>
-        </tr>
-      </thead>
-      <tbody></tbody>
-    </table>
-    <div class="document-bottom">
-      <section id="preview-notes">
-        <h3>Notes</h3>
-        <p data-field="notes"></p>
-      </section>
-      {{ totals() }}
-    </div>
-  </article>
+  <p id="save-status" role="status"></p>
+  {% include "invoice_document.html" %}
 </section>
