@@ -2,7 +2,7 @@
 
 Cloud Computing Development coursework at Leeds Beckett University.
 
-**InvoiceCloud** is a browser-based FastAPI service for calculating, saving and reviewing invoices. Payment recording and receipt generation are planned.
+**InvoiceCloud** is a browser-based FastAPI service for calculating, saving and reviewing invoices. It records payments already received and issues receipts and A4 PDFs. No money is transferred.
 
 ## Current functionality
 
@@ -98,9 +98,6 @@ Pytest also covers page rendering, static assets, health and calculation schemas
 
 ## Remaining planned functionality
 
-- **Invoice output** — Support printing and PDF export.
-- **Payments and receipts** — Record full or partial payments, update the payment status automatically and generate receipts.
-- **History** — Include payment history and receipt retrieval.
 - **Hosting and monitoring** — Deploy the service on EC2 and monitor it with CloudWatch.
 
 ## Current and planned technology stack
@@ -150,7 +147,7 @@ pytest.ini          Test discovery and project imports
 
 The HTML, CSS and JavaScript client will call the FastAPI REST service through HTTPS. Uvicorn will run the service on an Ubuntu instance in Amazon EC2. Only the backend will access the private S3 bucket, using Boto3 and temporary credentials from the EC2 IAM role. Amazon CloudWatch will collect operational metrics and application logs that exclude customer and payment details.
 
-S3 stores complete invoice records including payment history. ReportLab is planned for printable invoices and receipts.
+S3 stores complete invoice records including payment history. ReportLab generates printable invoices and receipts.
 
 ```text
 invoices/{invoice_id}.json
@@ -158,4 +155,16 @@ invoice-pdfs/{invoice_id}.pdf
 receipt-pdfs/{receipt_id}.pdf
 ```
 
-The storage model reserves unique request and receipt references for future payment retries.
+The storage model reserves unique request and receipt references for payment retries.
+
+## Payments and PDF downloads
+
+Open a saved invoice with a positive balance and select Record Payment. Enter money already received, its date and method. Never enter banking or card details. Each payment produces a receipt in Payment History. Use the download links on either document to obtain an A4 PDF.
+
+Under `/api/invoices/{invoice_id}` the following routes use full identifiers.
+
+- POST `/payments` accepts amount, payment_date (YYYY-MM-DD), method, optional transaction_reference and notes. Use a fresh UUID4 Idempotency-Key per payment. Retry an uncertain result unchanged with the same key. Check history before entering a replacement.
+- GET `/payments` returns historical receipts. GET `/receipts/{receipt_id}` returns one receipt.
+- GET `/pdf` and GET `/receipts/{receipt_id}/pdf` generate or retrieve private PDFs on demand. These reads can write derived PDF objects.
+
+For future EC2 hosting use the pinned requirements and an instance role with scoped S3 list and object read/write access for invoices and both PDF prefixes. Add user authentication and authorisation before exposing the service.

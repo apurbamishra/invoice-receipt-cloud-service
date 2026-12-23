@@ -10,6 +10,9 @@ from pydantic import UUID4
 from app.models.record import ID_PATTERN, InvoiceRecord
 from app.services.invoices import History, InvoiceRequest, InvoiceResponse, Status, history, save_invoice
 from app.services.payments import Payment, Receipt, receipt, receipts, record_payment
+from app.services.pdf import render
+from app.storage.pdf import cached_pdf
+from app.services.invoices import display_reference
 from app.storage.s3 import S3InvoiceStore
 
 router = APIRouter(prefix="/api/invoices", tags=["Invoices"],
@@ -82,3 +85,25 @@ def payment_history(invoice_id: InvoiceId, store: Store) -> list[Receipt]:
 @router.get("/{invoice_id}/receipts/{receipt_id}")
 def read_receipt(invoice_id: InvoiceId, receipt_id: ReceiptId, store: Store) -> Receipt:
     return receipt(store.get(invoice_id).record, receipt_id)
+
+
+def document(store, invoice_id, rid=None):
+    saved = store.get(invoice_id)
+    record = saved.record
+    item = receipt(record, rid) if rid else None
+    key = f"receipt-pdfs/{rid}.pdf" if rid else f"invoice-pdfs/{invoice_id}.pdf"
+    name = item.reference if item else display_reference(invoice_id, record.invoice_date)
+    source = item.model_dump_json() if item else saved.etag
+    data = cached_pdf(store, key, invoice_id, source, lambda: render(record, item))
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{name}.pdf"', "Cache-Control": "private, no-store"})
+
+
+@router.get("/{invoice_id}/pdf", response_class=Response)
+def invoice_pdf(invoice_id: InvoiceId, store: Store):
+    return document(store, invoice_id)
+
+
+@router.get("/{invoice_id}/receipts/{receipt_id}/pdf", response_class=Response)
+def receipt_pdf(invoice_id: InvoiceId, receipt_id: ReceiptId, store: Store):
+    return document(store, invoice_id, receipt_id)

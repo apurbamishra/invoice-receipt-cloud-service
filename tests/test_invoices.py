@@ -268,3 +268,83 @@ def test_payment_errors(client, payments, store):
             raise failure
         store.update = fail
         assert pay(client, payments, "1").status_code == code
+
+
+def test_pdf_workflow(client, payments, store):
+    from io import BytesIO
+    from botocore.exceptions import ClientError
+
+    class Files:
+        objects = {}
+        writes = 0
+
+        def get_object(self, Key, **params):
+            if Key not in self.objects:
+                raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+            meta, data = self.objects[Key]
+            return dict(Metadata=meta, Body=BytesIO(data), ETag='"pdf"')
+
+        def put_object(self, Key, Metadata, Body, ContentType, **params):
+            assert ContentType == "application/pdf"
+            assert ("IfMatch" if Key in self.objects else "IfNoneMatch") in params
+            self.objects[Key] = Metadata, Body
+            self.writes += 1
+
+    store.client = Files()
+    store.bucket = "offline"
+    url = payments.replace("payments", "pdf")
+    before = client.get(url)
+    assert before.content.startswith(b"%PDF")
+    assert ".pdf" in before.headers["Content-Disposition"]
+    assert client.get(url).content == before.content
+    assert store.client.writes == 1
+    first = pay(client, payments, "10").json()
+    path = payments.replace("payments", "receipts/") + first["receipt_id"] + "/pdf"
+    original = client.get(path)
+    assert original.content.startswith(b"%PDF")
+    pay(client, payments, "22.52")
+    assert client.get(path).content == original.content
+    assert client.get(url).content != before.content
+    assert store.client.writes == 3
+    assert client.get(payments.replace("payments", "receipts/no/pdf")).status_code == 404
+
+
+def test_long_pdf():
+    from app.models.record import new_invoice
+    from app.services.invoices import InvoiceRequest
+    from app.services.pdf import render
+    record = new_invoice(InvoiceRequest.model_validate(dict(DRAFT, items=[
+        dict(description="<&>" * 99, quantity=1, unit_price="1")] * 60)))
+    assert render(record).count(b"/Type /Page") > 3
+
+
+def test_payment_lost_response(client, payments, store):
+    update = store.update
+    key = str(uuid4())
+
+    def lost(record, etag):
+        update(record, etag)
+        raise StorageUnavailable
+
+    store.update = lost
+    assert pay(client, payments, "32.52", key).status_code == 503
+    retry = pay(client, payments, "32.52", key)
+    assert retry.status_code == 200
+    assert client.get(payments).json() == [retry.json()]
+
+
+def test_pdf_upload_failure(client, payments, store):
+    from unittest.mock import Mock
+    from botocore.exceptions import ClientError
+
+    pay(client, payments, "10")
+    store.bucket = "offline"
+    store.client = Mock()
+    store.client.get_object.side_effect = ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+    store.client.put_object.side_effect = [OSError(), {}]
+    url = payments.replace("payments", "pdf")
+    assert client.get(url).status_code == 503
+    assert client.get(url).content.startswith(b"%PDF")
+    assert len(client.get(payments).json()) == 1
+    assert client.get(API + "/bad/pdf").status_code == 422
+    assert client.get(API + "/INV-" + uuid4().hex + "/pdf").status_code == 404

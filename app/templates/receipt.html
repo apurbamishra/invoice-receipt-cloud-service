@@ -3,7 +3,7 @@
 {% block page_assets %}<link rel="stylesheet" href="/static/css/create_invoice.css">{% endblock %}
 {% block content %}
 <section id="preview">
-<div class="page-heading"><h1>Payment Receipt</h1><a class="button outline" href="/invoices/{{ item.invoice_id }}">Back to Invoice</a></div>
+<div class="page-heading"><h1>Payment Receipt</h1><a class="button primary" download href="/api/invoices/{{ item.invoice_id }}/receipts/{{ item.receipt_id }}/pdf">Download Receipt PDF</a><a class="button outline" href="/invoices/{{ item.invoice_id }}">Back to Invoice</a></div>
 <article class="card document">
 <header><div><h2>{{ item.reference }}</h2><p class="number">Invoice {{ item.invoice_reference }}</p></div>
 <div class="issued">{{ item.method }}<time>{{ item.payment_date.strftime('%d %B %Y') }}</time></div></header>

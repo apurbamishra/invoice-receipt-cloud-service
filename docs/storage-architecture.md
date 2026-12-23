@@ -110,3 +110,9 @@ The check verifies the calculated total and bucket region before conditional cre
 ### Verified results
 
 On 23 December 2026 UTC the live check passed in `ap-southeast-2`. The initial record and ETag matched on retrieval. HEAD and listing confirmed the object. S3 rejected duplicate creation, accepted the notes update with a new ETag and rejected the old ETag. A final read validated the updated record and unchanged financial fields. The synthetic object was retained. No EC2 role, UI saving, real simultaneous writers or live multi-page listing were tested.
+
+## Phases 8 and 9
+
+Recorded payments extend the original entries with payment ID, date, method, reference, notes and balance. The service reconciles request IDs against history and uses the invoice ETag for conditional updates. A competing write requires a fresh read. Zero balances cannot accept further payments. Receipt totals follow the original recording order.
+
+ReportLab generates derived documents separately from payment writes. The PDF cache checks invoice ownership and a versioned fingerprint of the invoice ETag or historical receipt. Conditional creation and replacement protect existing objects. A failed download can be retried independently of payment recording. Increment the fingerprint version when changing the PDF template.
