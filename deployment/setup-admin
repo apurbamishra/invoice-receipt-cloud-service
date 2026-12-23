@@ -1,0 +1,16 @@
+#!/bin/sh
+# Run as root from an interactive SSH session. Keep the host secret and origin.
+set -eu
+umask 077
+cd /etc/invoicecloud
+if grep -q '^ADMIN_' admin.env; then
+    echo "Administrator already configured. Existing settings preserved."
+    exit 1
+fi
+work=$(mktemp -d ./setup.XXXXXXXX)
+trap 'rm -f "$work/.env" "$work/settings"; rmdir "$work"' EXIT
+(cd "$work" && /opt/invoicecloud/.venv/bin/python -I /opt/invoicecloud/tools/admin.py)
+cat admin.env > "$work/settings"
+grep '^ADMIN_' "$work/.env" >> "$work/settings"
+mv "$work/settings" admin.env
+echo "Credentials saved. Access remains disabled until the HTTPS origin is configured."

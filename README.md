@@ -28,7 +28,7 @@ python -m pip install -r requirements.txt
 python -m pip check
 ```
 
-Start Uvicorn on loopback only. The app has no user authentication. For cloud access, use an authorised temporary AWS session (see [authentication](docs/storage-architecture.md#live-integration-check)). Replace the profile, region and bucket placeholders below. Omit the environment variables for offline draft work.
+Start Uvicorn on loopback only. Administrator authentication is required. Run the local administrator setup before first use. For cloud access, use an authorised temporary AWS session (see [authentication](docs/storage-architecture.md#live-integration-check)). Replace the profile, region and bucket placeholders below. Omit the environment variables for offline draft work.
 
 ```sh
 source .venv/bin/activate
