@@ -3,13 +3,19 @@
       <div>
         <h2>Invoice</h2>
         {% if invoice_id %}
-          <p class="number">{{ invoice_id }}</p>
-          <span class="payment"></span>
+          <p class="number"></p>
+          <details class="identifier">
+            <summary>Full invoice ID</summary>
+            <code>{{ invoice_id }}</code>
+          </details>
         {% else %}
           <span class="draft">Unsaved draft</span>
         {% endif %}
       </div>
-      <div class="issued">Invoice date<time></time></div>
+      <div class="issued">
+        Invoice date<time></time>
+        {% if invoice_id %}<span class="payment"></span>{% endif %}
+      </div>
     </header>
     <div class="parties">
       {% for person, label in [('business', 'From'), ('customer', 'Bill to')] %}

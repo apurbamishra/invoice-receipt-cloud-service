@@ -74,6 +74,8 @@ Use [Swagger UI](http://127.0.0.1:8000/docs) for schemas and examples. Executing
 | `GET /api/invoices` | Returns summaries newest first, match count and aggregate totals. Optional `q`, `status` (unpaid, partial, paid), `start` and `end` (YYYY-MM-DD), `page` (default 1), `page_size` (1–100, default 10). |
 | `GET /api/invoices/{invoice_id}` | Returns one complete invoice. Use `/invoices/{invoice_id}` for the HTML view. |
 
+The dashboard, history and saved document show a reference such as `INV-2026-AB12CD34`. Search by this reference, the full ID or customer name. Open **Full invoice ID** in the saved document to check the exact record. The invoice date determines the year. The full `invoice_id` remains required for API paths.
+
 Invalid inputs return 422, missing invoices 404, conflicting submissions 409 and unavailable storage 503. If a save is uncertain, retry the unchanged preview or check history before editing or reloading. A new draft gets a new submission key.
 
 - The adapter reads `AWS_REGION` and `S3_BUCKET_NAME` from the environment when configured. See [.env.example](.env.example) for the variable names. Local startup and tests need neither. Boto3 resolves credentials on first use.

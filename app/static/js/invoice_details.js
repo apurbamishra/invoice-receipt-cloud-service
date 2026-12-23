@@ -10,6 +10,7 @@ try {
     if (!response.ok) throw new Error();
     const record = await response.json();
     renderDocument(section, record, record);
+    section.querySelector(".number").textContent = record.reference;
     const badge = section.querySelector(".payment");
     badge.classList.add(record.payment_status);
     badge.textContent = record.payment_status;

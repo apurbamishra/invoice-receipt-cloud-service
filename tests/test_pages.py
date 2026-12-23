@@ -80,3 +80,26 @@ def test_saved_invoice_page(client):
         assert label in page.text
     assert "Unsaved draft" not in page.text
     assert client.get("/invoices/invalid").status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/", "/invoice-history"])
+def test_recent_and_history_share_reference_table(client, path):
+    page = client.get(path).text
+    assert '/static/js/history.js' in page and '/static/css/history.css' in page
+    assert 'class="records"' in page
+    assert "Invoice Number" in page and "Payment Status" in page
+
+
+def test_shared_responsive_document(client):
+    preview = client.get("/create-invoice").text
+    saved = client.get("/invoices/INV-" + "a" * 32).text
+    for page in (preview, saved):
+        assert 'name="viewport"' in page
+        assert "/static/css/create_invoice.css" in page
+        parties = page.split('<div class="parties">')[1].split("</div>")[0]
+        assert parties.count("<section>") == 2
+        assert parties.index("From") < parties.index("Bill to")
+        for field in ("name", "address", "email", "phone"):
+            assert f'data-field="customer_{field}"' in parties
+    assert "Full invoice ID" in saved and "Full invoice ID" not in preview
+    assert 'class="number"' in saved and 'class="number"' not in preview

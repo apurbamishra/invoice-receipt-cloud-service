@@ -18,14 +18,21 @@ function addRow(invoice) {
     td.textContent = text;
     return td;
   }
-  const number = cell(invoice.invoice_id);
+  const number = cell(invoice.reference);
+  if (invoice.ambiguous) {
+    const identifier = document.createElement("small");
+    identifier.textContent = invoice.invoice_id;
+    number.append(identifier);
+  }
   if (invoice.synthetic) {
     const flag = document.createElement("small");
     flag.textContent = "Synthetic test data";
     number.append(flag);
   }
   cell(invoice.customer_name);
-  cell(invoice.invoice_date);
+  cell(new Date(invoice.invoice_date).toLocaleDateString("en-GB", {
+    dateStyle: "medium", timeZone: "UTC",
+  }));
   cell(money(invoice.grand_total));
   if (filters) {
     cell(money(invoice.paid_amount));
@@ -38,7 +45,7 @@ function addRow(invoice) {
   const link = document.createElement("a");
   link.href = "/invoices/" + encodeURIComponent(invoice.invoice_id);
   link.textContent = "View";
-  link.setAttribute("aria-label", "View invoice " + invoice.invoice_id);
+  link.setAttribute("aria-label", "View invoice " + (invoice.ambiguous ? invoice.invoice_id : invoice.reference));
   cell().append(link);
 }
 

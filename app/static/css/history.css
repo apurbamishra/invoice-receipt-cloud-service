@@ -23,12 +23,12 @@
 #list-status:not(:empty) { padding: 32px 16px; text-align: center; }
 .records { font-size: .875rem; font-variant-numeric: tabular-nums; }
 .records td { padding: 20px 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.records td:first-child { width: 21%; padding-left: 24px; font-weight: 600; word-break: break-all; }
+.records td:first-child { width: 21%; padding-left: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .records td:last-child { text-align: right; padding-right: 24px; }
 .records td:nth-child(3) { white-space: nowrap; }
 .records a { color: var(--blue-dark); font-weight: 600; padding-block: 10px; }
 .records a:hover { text-decoration: underline; }
-.records small { display: block; word-break: normal; color: var(--muted); margin-top: 5px; font-weight: 500; }
+.records small { display: block; overflow-wrap: anywhere; color: var(--muted); margin-top: 5px; font-weight: 500; }
 #pagination:not([hidden]) { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 18px; }
 .metric dd { overflow-wrap: anywhere; }
 @media (max-width: 1250px) {
