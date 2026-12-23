@@ -268,3 +268,13 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .document tr, .document header, .parties, .document-bottom { break-inside: avoid; }
   .document thead { display: table-header-group; }
 }
+#payment { width: min(94%, 640px); border: none; border-radius: 16px; color: var(--ink); padding: 0; }
+#payment::backdrop { background: #101c3577; }
+#payment form { padding: 22px; }
+#payment select { width: 100%; border: 1px solid var(--control); border-radius: 8px; font: inherit; padding: 10px; }
+#payment .field-grid { margin: 14px 0; align-items: end; gap: 10px; }
+#payment #pay-error { color: var(--error); }
+#pay[hidden] { display:none; }
+#payments { margin-top: 18px; }
+#entries a { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; color:var(--blue-dark); border-top:1px solid var(--line); padding:16px 0; font-size:.9rem; }
+@media print { #payments, #payment { display:none; } }

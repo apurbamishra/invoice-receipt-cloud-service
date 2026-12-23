@@ -9,6 +9,7 @@ from pydantic import UUID4
 
 from app.models.record import ID_PATTERN, InvoiceRecord
 from app.services.invoices import History, InvoiceRequest, InvoiceResponse, Status, history, save_invoice
+from app.services.payments import Payment, Receipt, receipt, receipts, record_payment
 from app.storage.s3 import S3InvoiceStore
 
 router = APIRouter(prefix="/api/invoices", tags=["Invoices"],
@@ -56,3 +57,28 @@ def list_invoices(store: Store, q: str = "", status: Status | None = None,
 def read_invoice(invoice_id: InvoiceId, store: Store) -> InvoiceRecord:
     """Retrieve the complete validated invoice by its permanent number."""
     return store.get(invoice_id).record
+
+
+ReceiptId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
+
+
+@router.post("/{invoice_id}/payments", status_code=201, responses={200: {"model": Receipt}, 409: {"description": "Payment conflict"}})
+def pay(invoice_id: InvoiceId, payment: Payment, store: Store, response: Response,
+        idempotency_key: Annotated[UUID4, Header()]) -> Receipt:
+    """Record a payment already received. Reuse the same key and body for retries."""
+    try:
+        result, created = record_payment(store, invoice_id, payment, str(idempotency_key))
+    except ValueError as error:
+        raise HTTPException(422, "Check the payment amount and outstanding balance.") from error
+    response.status_code = 201 if created else 200
+    return result
+
+
+@router.get("/{invoice_id}/payments")
+def payment_history(invoice_id: InvoiceId, store: Store) -> list[Receipt]:
+    return receipts(store.get(invoice_id).record)
+
+
+@router.get("/{invoice_id}/receipts/{receipt_id}")
+def read_receipt(invoice_id: InvoiceId, receipt_id: ReceiptId, store: Store) -> Receipt:
+    return receipt(store.get(invoice_id).record, receipt_id)

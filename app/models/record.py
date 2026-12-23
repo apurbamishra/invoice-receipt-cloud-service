@@ -27,6 +27,15 @@ class PaymentEntry(BaseModel):
         return format(value, ".2f")
 
 
+class RecordedPayment(PaymentEntry):
+    payment_id: Reference
+    payment_date: date
+    method: Literal["Cash", "Bank Transfer", "Digital Wallet", "Card", "Other"]
+    transaction_reference: str = Field(max_length=100)
+    notes: str = Field(max_length=500)
+    balance: Decimal = Field(ge=0, decimal_places=2)
+
+
 class InvoiceRecord(CalculationResponse):
     model_config = ConfigDict(extra="forbid", json_schema_extra={})
 
@@ -43,7 +52,7 @@ class InvoiceRecord(CalculationResponse):
     paid_amount: Decimal = Field(ge=0, decimal_places=2)
     outstanding_balance: Decimal = Field(ge=0, decimal_places=2)
     payment_status: Literal["unpaid", "partial", "paid"]
-    payment_history: list[PaymentEntry]
+    payment_history: list[RecordedPayment | PaymentEntry]
 
     @field_serializer("paid_amount", "outstanding_balance", "subtotal", "discount_amount",
                       "taxable_amount", "tax_amount", "grand_total", when_used="json")
@@ -73,6 +82,11 @@ class InvoiceRecord(CalculationResponse):
                 raise ValueError("Duplicate payment or receipt reference")
         with localcontext() as context:
             context.prec = 50
+            remaining = self.grand_total
+            for entry in self.payment_history:
+                remaining -= entry.amount
+                if isinstance(entry, RecordedPayment) and entry.balance != remaining:
+                    raise ValueError("Incorrect historical balance")
             paid = sum((p.amount for p in self.payment_history), Decimal("0.00"))
             if paid != self.paid_amount or self.outstanding_balance != self.grand_total - paid:
                 raise ValueError("Inconsistent payment balance")

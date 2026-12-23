@@ -221,3 +221,50 @@ def test_long_contact_is_preserved(client, store):
     record = submit(client, draft).json()
     assert record["customer"].items() >= customer.items()
     assert client.get(API).json()["items"][0]["customer_name"] == customer["name"]
+
+
+@pytest.fixture
+def payments(client, store):
+    def update(record, etag):
+        assert etag == store.records[record.invoice_id].etag
+        store.records[record.invoice_id] = StoredInvoice(record, str(uuid4()))
+        return store.records[record.invoice_id]
+    store.update = update
+    return submit(client).headers["location"] + "/payments"
+
+
+def pay(client, url, amount, key=None, **kwargs):
+    body = dict(amount=amount, payment_date="2026-04-16", method="Cash")
+    return client.post(url, json=body | kwargs, headers={"Idempotency-Key": key or str(uuid4())})
+
+
+@pytest.mark.parametrize("amount", ["0", "-1", "1.001", "33"])
+def test_invalid_payment(client, payments, amount):
+    assert pay(client, payments, amount).status_code == 422
+
+
+def test_receipts(client, payments):
+    key = str(uuid4())
+    first = pay(client, payments, "10", key).json()
+    assert first["balance"] == "22.52"
+    assert client.get(API + "?status=partial").json()["paid"] == "10.00"
+    assert pay(client, payments, "22.52").json()["balance"] == "0.00"
+    assert pay(client, payments, "10", key).json() == first
+    assert pay(client, payments, "12", key).status_code == 409
+    assert pay(client, payments, "1").status_code == 422
+    assert len(client.get(payments).json()) == 2
+    assert client.get(API + "?status=paid").json()["outstanding"] == "0.00"
+    path = payments.replace("/payments", "/receipts/") + first["receipt_id"]
+    assert client.get(path).json() == first
+    assert client.get(path[4:]).status_code == 200
+
+
+def test_payment_errors(client, payments, store):
+    from app.storage.errors import InvoiceConflict
+    assert pay(client, payments, "1", method="Wire").status_code == 422
+    assert pay(client, payments, "1", payment_date="2026-02-31").status_code == 422
+    for failure, code in [(InvoiceConflict, 409), (StorageUnavailable, 503)]:
+        def fail(*args):
+            raise failure
+        store.update = fail
+        assert pay(client, payments, "1").status_code == code

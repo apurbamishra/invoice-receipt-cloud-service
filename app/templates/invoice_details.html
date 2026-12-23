@@ -7,13 +7,16 @@
 {% endblock %}
 {% block content %}
 <section id="preview" data-id="{{ invoice_id }}">
+  {% include "payment.html" %}
   <div class="page-heading">
     <h1>Invoice Details</h1>
+    <button id="pay" hidden class="button primary">Record Payment</button>
     <a class="button outline" href="{{ url_for('invoice_history') }}">Back to History</a>
   </div>
   <p role="status" id="detail-status">Loading invoice…</p>
   <div id="saved-document" hidden>
     {% include "invoice_document.html" %}
+    <section class="card document" id="payments"><h2>Payment History</h2><div id="entries">No payments recorded.</div></section>
   </div>
 </section>
 {% endblock %}

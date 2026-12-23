@@ -40,7 +40,7 @@ function addRow(invoice) {
   }
   const badge = document.createElement("span");
   badge.classList.add("payment", invoice.payment_status);
-  badge.textContent = invoice.payment_status;
+  badge.textContent = invoice.payment_status === "partial" ? "Partially Paid" : invoice.payment_status;
   cell().append(badge);
   const link = document.createElement("a");
   link.href = "/invoices/" + encodeURIComponent(invoice.invoice_id);

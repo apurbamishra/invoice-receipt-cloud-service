@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Payment Receipt{% endblock %}
+{% block page_assets %}<link rel="stylesheet" href="/static/css/create_invoice.css">{% endblock %}
+{% block content %}
+<section id="preview">
+<div class="page-heading"><h1>Payment Receipt</h1><a class="button outline" href="/invoices/{{ item.invoice_id }}">Back to Invoice</a></div>
+<article class="card document">
+<header><div><h2>{{ item.reference }}</h2><p class="number">Invoice {{ item.invoice_reference }}</p></div>
+<div class="issued">{{ item.method }}<time>{{ item.payment_date.strftime('%d %B %Y') }}</time></div></header>
+<div class="parties">
+{% for title, party in [('Received by',item.business),('Received from',item.customer)] %}
+<section><h3>{{ title }}</h3><p>{{ party.name }}</p><p>{{ party.address }}</p><p>{{ party.email }}</p><p>{{ party.phone }}</p></section>
+{% endfor %}
+</div>
+{% if item.transaction_reference %}<p>Transaction reference {{ item.transaction_reference }}</p>{% endif %}
+<dl class="invoice-totals">
+{% for label,value in [('Invoice total',item.grand_total),('Payment received',item.amount),('Total paid to date',item.total_paid),('Balance after payment',item.balance)] %}
+<div><dt>{{ label }}</dt><dd>NPR {{ '{:,.2f}'.format(value) }}</dd></div>
+{% endfor %}
+</dl><p>Thank you for your payment.</p>
+</article></section>
+{% endblock %}
