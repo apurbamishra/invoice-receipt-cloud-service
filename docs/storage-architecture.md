@@ -1,6 +1,6 @@
 # Invoice storage architecture
 
-## Phase 7 status
+## Phase 7.1 status
 
 InvoiceCloud uses a Python storage adapter for a **private Amazon S3 bucket**. Phase 6A tested the adapter offline. Phase 6C verified it separately against a live bucket using a local browser-authenticated profile. The web application now saves and reads records through the [invoice API](../README.md#invoice-storage-and-api). Neither startup nor `/health` nor `/calculate` constructs an S3 client.
 
@@ -74,6 +74,12 @@ See [AWS conditional write guidance](https://docs.aws.amazon.com/AmazonS3/latest
 The browser keeps a UUID4 submission key with the validated draft in page memory and disables both preview actions during a save. The service derives a stable UUID5 from the namespaced key, recalculates amounts and issues a conditional create. On a duplicate it compares the stored contacts, date, notes, calculated items and rates. A matching retry recovers the record even after server restart. A conflicting body returns 409. Reloading the editor loses the draft and key. Check history after an uncertain outcome before starting over.
 
 History walks every S3 listing page. A bounded per-process cache stores up to 1,024 summaries keyed by store, invoice ID and listing ETag. Changed objects require fresh reads. Search and invoice-date filters apply before sorting by creation time and slicing the requested page. Dashboard totals cover all matches. Cold queries require a GET per invoice and each query still lists the prefix. Concurrent changes can shift page boundaries. Larger datasets may require a separate index.
+
+### Display references
+
+The shared `display_reference` formatter combines the stored invoice year and the first eight uppercase hexadecimal characters of the ID. The API adds `reference` to invoice responses and summaries at read time. These fields never enter stored JSON. A search is case-insensitive and accepts either identifier.
+
+References can collide. History counts them across the complete listing before filtering or pagination. Rows marked `ambiguous` show the full IDs alongside the same reference. Links, reads, conditional writes and retries always use the full IDs. The saved document lets users expand the full ID. No data migration, counter or additional S3 requests are required.
 
 ### Phase 7 verification
 

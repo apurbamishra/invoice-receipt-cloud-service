@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Resp
 from pydantic import UUID4
 
 from app.models.record import ID_PATTERN, InvoiceRecord
-from app.services.invoices import History, InvoiceRequest, Status, history, save_invoice
+from app.services.invoices import History, InvoiceRequest, InvoiceResponse, Status, history, save_invoice
 from app.storage.s3 import S3InvoiceStore
 
 router = APIRouter(prefix="/api/invoices", tags=["Invoices"],
@@ -24,8 +24,8 @@ Store = Annotated[S3InvoiceStore, Depends(get_store)]
 InvoiceId = Annotated[str, Path(pattern=ID_PATTERN)]
 
 
-@router.post("", status_code=201, responses={
-    200: {"model": InvoiceRecord, "description": "Recovered a previous save"},
+@router.post("", status_code=201, response_model=InvoiceResponse, responses={
+    200: {"model": InvoiceResponse, "description": "Recovered a previous save"},
     409: {"description": "Conflicting submission"},
 })
 def create_invoice(draft: InvoiceRequest, response: Response, store: Store,
@@ -43,7 +43,7 @@ def create_invoice(draft: InvoiceRequest, response: Response, store: Store,
 def list_invoices(store: Store, q: str = "", status: Status | None = None,
                   start: date | None = None, end: date | None = None,
                   page: int = Query(1, ge=1), page_size: int = Query(10, ge=1, le=100)) -> History:
-    """Search invoice numbers or customer names, newest saves first.
+    """Search display references, full IDs or customer names, newest saves first.
 
     Filter by payment status and inclusive invoice dates. Totals cover all matches.
     """
@@ -52,7 +52,7 @@ def list_invoices(store: Store, q: str = "", status: Status | None = None,
     return history(store, q, status, start, end, page, page_size)
 
 
-@router.get("/{invoice_id}", responses={404: {"description": "Invoice not found"}})
+@router.get("/{invoice_id}", response_model=InvoiceResponse, responses={404: {"description": "Invoice not found"}})
 def read_invoice(invoice_id: InvoiceId, store: Store) -> InvoiceRecord:
     """Retrieve the complete validated invoice by its permanent number."""
     return store.get(invoice_id).record

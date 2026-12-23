@@ -164,3 +164,60 @@ def test_openapi_contract(client):
     assert create["parameters"][0]["name"].lower() == "idempotency-key"
     assert create["parameters"][0]["required"]
     assert {"200", "201", "409", "422", "503"} <= create["responses"].keys()
+
+
+def test_reference_uses_invoice_year_and_preserves_record(client, store):
+    from app.storage.s3 import decode_record, invoice_key
+
+    draft = dict(DRAFT, preview=dict(DRAFT["preview"], invoice_date="2021-01-03"))
+    key = str(uuid4())
+    response = submit(client, draft, key)
+    data = response.json()
+    identifier = data["invoice_id"]
+    expected = "INV-2021-" + identifier[4:12].upper()
+    assert data["reference"] == expected
+    assert response.headers["location"] == f"{API}/{identifier}"
+    assert submit(client, draft, key).json() == data
+    assert client.get(response.headers["location"]).json() == data
+    record = store.records[identifier].record
+    raw = record.model_dump_json().encode()
+    assert b'"reference"' not in raw
+    assert decode_record(raw, identifier) == record
+    assert invoice_key(identifier) == f"invoices/{identifier}.json"
+    assert data["grand_total"] == data["outstanding_balance"] == "32.52"
+    assert data["payment_status"] == "unpaid" and data["paid_amount"] == "0.00"
+    for query in (expected.lower(), identifier.upper()):
+        row = client.get(API, params={"q": query}).json()["items"][0]
+        assert row["reference"] == expected and row["invoice_id"] == identifier
+        assert not row["ambiguous"]
+
+
+def test_collisions_across_filters_and_pages(client, store):
+    from app.models.record import new_invoice
+    from app.services.invoices import InvoiceRequest
+
+    ids = ["INV-abc01234" + "0" * 23 + suffix for suffix in ("1", "2")]
+    for identifier in ids:
+        record = new_invoice(InvoiceRequest.model_validate(DRAFT))
+        store.create(record.model_copy(update={"invoice_id": identifier}))
+    ref = "INV-2026-ABC01234"
+    assert client.get(f"{API}/{ref}").status_code == 422
+    seen = set()
+    for page in (1, 2):
+        data = client.get(API, params={"q": ref, "page_size": 1, "page": page}).json()
+        assert data["total"] == 2
+        row = data["items"][0]
+        assert row["reference"] == ref and row["ambiguous"]
+        identifier = row["invoice_id"]
+        assert client.get(f"{API}/{identifier}").json()["invoice_id"] == identifier
+        assert client.get(API, params={"q": identifier}).json()["items"][0]["ambiguous"]
+        seen.add(identifier)
+    assert seen == set(ids)
+
+
+def test_long_contact_is_preserved(client, store):
+    customer = {"name": "A" * 150, "address": "B" * 500, "email": "c" * 60 + "@example.org"}
+    draft = dict(DRAFT, preview=dict(DRAFT["preview"], customer=customer))
+    record = submit(client, draft).json()
+    assert record["customer"].items() >= customer.items()
+    assert client.get(API).json()["items"][0]["customer_name"] == customer["name"]
