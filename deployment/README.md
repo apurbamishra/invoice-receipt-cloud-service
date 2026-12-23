@@ -1,6 +1,6 @@
 # Ubuntu deployment checklist
 
-The systemd and Nginx templates remain untested on EC2. Phase 11B prepared access controls only. No instance is running in the assessed Sydney environment.
+The systemd and Nginx templates remain untested on EC2. Phase 11B prepared access controls only. Phase 11C provisioned one Ubuntu host. Application installation is still pending.
 
 ## Phase 11B access controls
 
@@ -8,6 +8,15 @@ The systemd and Nginx templates remain untested on EC2. Phase 11B prepared acces
 - The only attached policy is `InvoiceCloud-S3-Access-Policy`. It grants ListBucket on the project bucket and GetObject and PutObject on invoices/*, invoice-pdfs/* and receipt-pdfs/* in that bucket. Listing covers the bucket, while object access is prefix restricted. No inline policies, delete actions or administrative permissions were added.
 - The dedicated `invoicecloud-web-sg` in the Sydney default VPC allows inbound TCP 22 and 443 from one administrator IPv4 /32. Verify this address before connecting, especially after changes of network or VPN. HTTP and port 8000 are closed. Default outbound access allows all IPv4 traffic for package installation and AWS access.
 - Select only this security group for initial tests. The Nginx HTTP redirect and HTTP-based certificate validation require a later network decision. Keep Uvicorn on loopback. Recheck S3 access from the instance before enabling writes.
+
+## Phase 11C host provisioning
+
+On 23 December 2026 the Sydney deployment used one InvoiceCloud-Server t3.micro in a public default subnet in ap-southeast-2c. The selected official Canonical AMD64 image was Ubuntu Server 24.04 LTS, build 20261218. The host reported Ubuntu 24.04.5, two virtual CPUs, 909 MiB of OS-visible RAM and Python 3.12.3. The 10 GiB encrypted gp3 root disk includes a 9 GiB root partition and boot partitions. CPU credits use Standard mode. Basic monitoring is enabled. The public IPv4 address is automatically assigned and can change after a stop and start.
+
+1. Check the Free Plan, credits, regional prices, subnet internet route, instance type eligibility, current administrator /32 and existing resources. Reuse the Phase 11B profile and group. Do not launch another instance to repeat verification.
+2. Generate a dedicated local Ed25519 key with mode 0600. Import only its public key. Use one RunInstances request with a stable client token, both counts set to one, IMDSv2 required and the approved network and storage settings. Tag the instance and volume with Name, Project=InvoiceCloud, Environment=Development and Module=CloudComputingDevelopment.
+3. The system, instance and attached EBS checks all passed. Match the ED25519 SHA256 fingerprint against the AWS system log before trusting the host. Use a dedicated known-hosts file, strict host key checking and the ubuntu user. Check cloud-init, architecture, memory, disk and Python.
+4. Confirm the role via IMDSv2 and sign read-only S3 listing requests on the host. These returned three JSON records, one invoice PDF and two receipt PDFs. No application credentials, local AWS settings or private keys were transferred.
 
 ## Future host setup
 
