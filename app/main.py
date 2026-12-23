@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.routes import calculations, health, invoices, pages
+from app.security import protect
 from app.storage.errors import InvoiceConflict, InvoiceNotFound, StorageError
 
 app = FastAPI(
@@ -16,6 +17,7 @@ app = FastAPI(
     version="0.1.0",
 )
 
+app.middleware("http")(protect)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 app.include_router(pages.router)
 app.include_router(health.router)

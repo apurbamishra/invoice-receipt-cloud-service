@@ -86,7 +86,7 @@ class InvoiceItem(BaseModel):
 
 
 class CalculationRequest(BaseModel):
-    items: list[InvoiceItem] = Field(min_length=1)
+    items: list[InvoiceItem] = Field(min_length=1, max_length=200)
     discount_percentage: Percentage = Decimal("0")
     tax_percentage: Percentage = Decimal("0")
     preview: PreviewDetails | None = Field(

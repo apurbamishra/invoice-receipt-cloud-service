@@ -1,0 +1,44 @@
+{% from "icons.html" import brand %}
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · InvoiceCloud</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+body {display:grid;place-items:center;min-height:100svh;padding:18px}
+main.card {padding:0;width:min(420px,100%);overflow:hidden}
+.brand {background:var(--navy);color:white;justify-content:center}
+form {padding:32px;display:grid;gap:18px}
+label {display:grid;gap:6px;font-weight:600;font-size:.9rem}
+input {font:inherit;padding:12px;border:1px solid #bbc7dd;border-radius:8px;min-width:0;width:100%}
+span.field {position:relative}
+#toggle {position:absolute;right:12px;top:12px;color:var(--blue)}
+#password {padding-right:64px}
+#feedback {color:#aa2434}
+</style></head>
+<body><main class="card"><div class="brand">{{ brand() }}</div>
+<form method="post" action="/login"><h1>Sign in</h1>
+<label>Username<input name="username" autocomplete="username" required maxlength="64"></label>
+<label>Password<span class="field"><input type="password" name="password" id="password" required autocomplete="current-password" maxlength="128"><button type="button" id="toggle">Show</button></span></label>
+<p id="feedback" role="alert"></p><button class="button primary">Sign In</button></form></main>
+<script type="module">
+const form = document.querySelector("form");
+const password = form.elements.password;
+const toggle = document.querySelector("#toggle");
+toggle.onclick = () => {
+  password.type = password.type === "password" ? "text" : "password";
+  toggle.textContent = password.type === "password" ? "Show" : "Hide";
+};
+form.onsubmit = async event => {
+  event.preventDefault();
+  const body = JSON.stringify(Object.fromEntries(new FormData(form)));
+  password.value = "";
+  try {
+    const response = await fetch("/login", {method:"POST", body, headers:{"Content-Type":"application/json"}});
+    if (response.ok) return location.replace("/");
+    document.querySelector("#feedback").textContent = (await response.json()).detail;
+  } catch {
+    document.querySelector("#feedback").textContent = "Unable to sign in. Try again.";
+  }
+};
+</script></body></html>

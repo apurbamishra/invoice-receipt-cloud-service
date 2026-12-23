@@ -25,9 +25,30 @@ def offline(monkeypatch):
 
 
 @pytest.fixture
-def client(offline):
-    # Import only after network isolation, and exercise the full lifespan.
-    from app.main import app
+def client(anonymous, admin):
+    assert anonymous.post("/login", json={"username":"tester","password":admin[0]}).status_code == 200
+    return anonymous
 
-    with TestClient(app) as test_client:
-        yield test_client
+
+@pytest.fixture(scope="session")
+def admin():
+    import secrets
+    from argon2 import PasswordHasher
+    password = secrets.token_urlsafe()
+    return password, PasswordHasher(time_cost=1, memory_cost=8192).hash(password)
+
+
+@pytest.fixture
+def anonymous(offline, monkeypatch, admin):
+    import secrets
+    from app.main import app
+    from app import security
+    security.failures.clear()
+    security.sessions.clear()
+    origin = "https://testserver"
+    monkeypatch.setenv("APP_ORIGIN", origin)
+    monkeypatch.setenv("ADMIN_USERNAME", "tester")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH", admin[1])
+    monkeypatch.setenv("SESSION_SECRET", secrets.token_urlsafe(48))
+    with TestClient(app, base_url=origin, headers={"Origin": origin}) as browser:
+        yield browser

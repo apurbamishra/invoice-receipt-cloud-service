@@ -31,6 +31,7 @@
           {{ icon(glyph) }}<span>{{ label }}</span>
         </a>
       {% endfor %}
+      <form method="post" action="/logout"><button class="nav-link" type="submit" title="Logout" aria-label="Logout">{{ icon("arrow") }}<span>Logout</span></button></form>
     </nav>
     <div class="sidebar-footer">
       <button type="button" id="collapse" aria-controls="navigation" aria-expanded="true"

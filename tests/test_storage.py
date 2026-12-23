@@ -272,17 +272,13 @@ def test_client_failures(record, failure, error):
     assert "private-host" not in str(exc.value)
 
 
-def test_offline_startup_and_calculation(monkeypatch):
+def test_offline_startup_and_calculation(monkeypatch, client):
     monkeypatch.setattr(boto3, "client", lambda *a, **kw: pytest.fail("Unexpected client"))
-    from fastapi.testclient import TestClient
-    from app.main import app
-
-    with TestClient(app) as client:
-        assert client.get("/health").json()["status"] == "ok"
-        response = client.post("/calculate", json=PAYLOAD)
-        assert response.status_code == 200
-        assert response.json()["grand_total"] == "32.52"
-        assert "invoice_id" not in response.json()
+    assert client.get("/health").json()["status"] == "ok"
+    response = client.post("/calculate", json=PAYLOAD)
+    assert response.status_code == 200
+    assert response.json()["grand_total"] == "32.52"
+    assert "invoice_id" not in response.json()
 
 
 def test_embedded_receipt_reference_round_trip(storage, record):
