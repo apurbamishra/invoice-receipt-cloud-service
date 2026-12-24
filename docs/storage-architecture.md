@@ -1,6 +1,6 @@
 # Invoice storage architecture
 
-## Phase 7.1 status
+## Storage model
 
 InvoiceCloud uses a Python storage adapter for a **private Amazon S3 bucket**. Phase 6A tested the adapter offline. Phase 6C verified it separately against a live bucket using a local browser-authenticated profile. The web application now saves and reads records through the [invoice API](../README.md#invoice-storage-and-api). Neither startup nor `/health` nor `/calculate` constructs an S3 client.
 
@@ -10,15 +10,15 @@ The original SQLite proposal would have tied storage to a database file on the h
 
 `S3InvoiceStore.from_env()` reads `AWS_REGION` and `S3_BUCKET_NAME` from the process environment. Both must be non-empty. The blank [.env.example](../.env.example) documents the names only. No dotenv loader or access keys are required. The first storage operation creates the Boto3 client using its standard credential chain. Offline tests inject a stubbed client instead.
 
-For EC2 deployment, use a private bucket in the configured region, keep Block Public Access enabled and attach an IAM role to EC2. Scope `s3:ListBucket` to the invoice prefix and `s3:GetObject` and `s3:PutObject` to invoice objects. A HEAD request needs read permission. Without sufficient listing permission a missing key can produce access denied, so the adapter never treats a 403 as proof of absence. Validate permissions, connectivity, conditional writes, error handling and recovery with isolated test objects before enabling a save route.
+For EC2 deployment, use a private bucket in the configured region, keep Block Public Access enabled and attach an IAM role to EC2. Grant `s3:ListBucket` on the bucket and limit `s3:GetObject` and `s3:PutObject` to the three prefixes below. A HEAD request needs read permission. Without sufficient listing permission a missing key can produce access denied, so the adapter never treats a 403 as proof of absence. Validate permissions, connectivity, conditional writes, error handling and recovery with isolated test objects.
 
 ## Object keys
 
 | Key | Purpose |
 | --- | --- |
 | `invoices/{invoice_id}.json` | Authoritative UTF-8 invoice record |
-| `invoice-pdfs/{invoice_id}.pdf` | Reserved for future invoice PDFs |
-| `receipt-pdfs/{receipt_id}.pdf` | Reserved for future receipt PDFs |
+| `invoice-pdfs/{invoice_id}.pdf` | Cached invoice PDFs |
+| `receipt-pdfs/{receipt_id}.pdf` | Cached receipt PDFs |
 
 The explicit `new_invoice(request)` factory takes a validated calculation request with preview details. It uses a random UUID4 by default or an identifier supplied by the save service. Both use `INV-` followed by 32 lowercase hexadecimal digits. No listing or counter is involved. The factory creates an in-memory record only. The preview endpoint never calls it.
 
@@ -55,7 +55,7 @@ Example with fictional data, using the same numbers as the offline storage tests
 
 The record uses ISO dates, UTC creation and update timestamps, and two-place decimal strings for money. The calculator rounds half up at the line, discount and tax stages. Reads verify the object ID, canonical JSON fields, calculated amounts, timestamps and payment balance. Writes revalidate after edits. New records start unpaid with the full total outstanding.
 
-Future payment entries reserve `request_id`, `amount`, `paid_at` and `receipt_id`. The receipt ID determines its PDF key. Duplicate request or receipt IDs within an invoice are invalid. Payment handling and document generation are not implemented.
+Payment entries include `request_id`, `amount`, `paid_at` and `receipt_id`. The receipt ID determines its PDF key. Duplicate request or receipt IDs within an invoice are invalid.
 
 ## Reads, writes and conflicts
 
@@ -63,7 +63,7 @@ Future payment entries reserve `request_id`, `amount`, `paid_at` and `receipt_id
 - `get(invoice_id)` returns a validated record and its quoted ETag. `exists(invoice_id)` uses HEAD without retrieving the body.
 - `list_invoice_ids()` follows ListObjectsV2 continuation tokens and filters keys to the expected format. `list_invoices()` also fetches each record. This costs one GET per invoice and is not a snapshot across pages.
 - `update(record, etag)` advances the update timestamp and requires the previous ETag in `IfMatch`. Both writes return the record and new ETag. A stale version or competing write raises a conflict. Reload and reconcile before retrying. Never replace a conflict with an unconditional write.
-- If a future payment write has an uncertain outcome, reread the record and check the original request ID before applying another update. Store payment and receipt references together. Generate PDFs separately and retry failed uploads without repeating the payment.
+- If a payment write has an uncertain outcome, reread the record and check the original request ID before applying another update. Store payment and receipt references together. Generate PDFs separately and retry failed uploads without repeating the payment.
 
 The synchronous adapter is independent of FastAPI. Synchronous FastAPI routes run blocking storage operations in worker threads. Typed storage exceptions distinguish configuration, invalid IDs or records, missing invoices, denied access, unavailable storage and conflicts. They omit underlying AWS diagnostics.
 

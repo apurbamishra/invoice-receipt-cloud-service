@@ -119,3 +119,10 @@ dist/
 *.der
 *.p8
 id_dsa*
+
+# Local preferences and assessment evidence
+/AGENTS.override.md
+/InvoiceCloud-Report-Evidence/
+/InvoiceCloud-Evidence/
+/Evidence-Index.md
+/Phase-*/

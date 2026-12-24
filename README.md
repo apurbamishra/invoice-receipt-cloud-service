@@ -12,12 +12,6 @@ Cloud Computing Development coursework at Leeds Beckett University.
 - Preview Invoice validates the full draft. Back to Edit preserves the form. Reset Form and Cancel ask before discarding changes. Save Invoice recalculates the draft on the server and opens the saved record with its permanent number, payment status and balance.
 - The service indicator checks `GET /health` every 30 seconds. Health, draft calculations, preview and the default tests work offline. Saving and retrieving records require S3 access.
 
-## Administrator access
-
-From the repository root run `.venv/bin/python -m tools.admin` once in an interactive Terminal. Choose a dedicated username and a unique password of 15–128 characters. The ignored mode-0600 .env stores ADMIN_USERNAME, an Argon2id ADMIN_PASSWORD_HASH, SESSION_SECRET and APP_ORIGIN. Never source this file in a shell. The local launcher waits for setup. For rotation stop the service, secure the old file outside the checkout, rerun setup and restart.
-
-Use [Sign in](http://127.0.0.1:8000/login). Sessions expire after 30 minutes or logout. Only static assets, sign-in and health are public. Swagger requires login. API clients must retain the session cookie from POST /login (JSON username and password) and send the exact Origin header on every unsafe method, including login and POST /logout. SameSite Strict cookies and exact origin validation protect against CSRF. Maximum body size is 512 KiB, login 4 KiB, invoice 200 items. See [deployment guidance](deployment/README.md).
-
 ## Run locally on macOS
 
 Use Python 3.12. From the project root, run `python3.12 -m venv .venv` only if the virtual environment does not already exist. Then install or update the pinned dependencies.
@@ -27,6 +21,12 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m pip check
 ```
+
+## Administrator access
+
+From the repository root run `.venv/bin/python -m tools.admin` once in an interactive Terminal. Choose a dedicated username and a unique password of 15–128 characters. The ignored mode-0600 .env stores ADMIN_USERNAME, an Argon2id ADMIN_PASSWORD_HASH, SESSION_SECRET and APP_ORIGIN. Never source this file in a shell. The local launcher waits for setup. For rotation stop the service, secure the old file outside the checkout, rerun setup and restart.
+
+Use [Sign in](http://127.0.0.1:8000/login). Sessions expire after 30 minutes or logout. Only static assets, sign-in and health are public. Swagger requires login. API clients must retain the session cookie from POST /login (JSON username and password) and send the exact Origin header on every unsafe method, including login and POST /logout. SameSite Strict cookies and exact origin validation protect against CSRF. Maximum body size is 512 KiB, login 4 KiB, invoice 200 items. See [deployment guidance](deployment/README.md).
 
 Start Uvicorn on loopback only. Administrator authentication is required. Run the local administrator setup before first use. For cloud access, use an authorised temporary AWS session (see [authentication](docs/storage-architecture.md#live-integration-check)). Replace the profile, region and bucket placeholders below. Omit the environment variables for offline draft work.
 
@@ -48,11 +48,10 @@ Press Control-C in the server terminal to stop Uvicorn.
 
 ## Calculation API
 
-Send JSON to `POST /calculate`. The service calculates the amounts independently and ignores supplied totals. Use decimal strings for exact prices and percentages. Try this example using the local server or use the three-item example in Swagger UI.
+Send JSON to `POST /calculate`. The service calculates the amounts independently and ignores supplied totals. Use decimal strings for exact prices and percentages. After signing in, paste this body into the calculation operation in Swagger UI.
 
-```sh
-curl -X POST http://127.0.0.1:8000/calculate -H 'Content-Type: application/json' \
-  -d '{"items":[{"description":"Keyboard","quantity":2,"unit_price":"1500.00"}],"discount_percentage":"5","tax_percentage":"13"}'
+```json
+{"items":[{"description":"Keyboard","quantity":2,"unit_price":"1500.00"}],"discount_percentage":"5","tax_percentage":"13"}
 ```
 
 The response includes the currency, individual line amounts, subtotal, both rates, discount, taxable amount, tax and grand total. This example returns NPR 3,000.00 less NPR 150.00 plus NPR 370.50 in tax, for **NPR 3,220.50**. The API serialises monetary amounts as decimal strings with two decimal places.
@@ -72,7 +71,7 @@ The service uses Python `Decimal` and `ROUND_HALF_UP` to the nearest NPR 0.01 fo
 
 ## Invoice storage and API
 
-Use [Swagger UI](http://127.0.0.1:8000/docs) for schemas and examples. Executing POST creates a permanent object. To check existing data without writing, use GET or open Invoice History and select View.
+Use [Swagger UI](http://127.0.0.1:8000/docs) for schemas and examples. Executing POST creates a permanent object. To check existing data without writing, use the JSON list or detail endpoint, or open Invoice History and select View.
 
 | Method and path | Behaviour |
 | --- | --- |
@@ -87,7 +86,7 @@ Invalid inputs return 422, missing invoices 404, conflicting submissions 409 and
 - The adapter reads `AWS_REGION` and `S3_BUCKET_NAME` from the environment when configured. See [.env.example](.env.example) for the variable names. Local startup and tests need neither. Boto3 resolves credentials on first use.
 - Each `invoices/{invoice_id}.json` contains an INV-prefixed UUID, ISO dates and timestamps, both contacts, calculated items, NPR totals, notes, payment status, balance and payment history with receipt references. Monetary values use two-place decimal strings.
 - Conditional creation prevents replacement. Updates require the previous ETag. Conflicts require a fresh read and reconciliation. Listing is paginated and full history retrieval requires separate object reads. S3 has no multi-object transactions.
-- The [opt-in live check](docs/storage-architecture.md#live-integration-check) writes and retains a new synthetic record. It runs separately from Pytest. The deployed service will need its own scoped EC2 role.
+- The [opt-in live check](docs/storage-architecture.md#live-integration-check) writes and retains a new synthetic record. It runs separately from Pytest. The deployed service uses a scoped EC2 role.
 
 ## Automated tests
 
@@ -102,11 +101,17 @@ Run `python -m pytest tests/test_storage.py -v` for the offline storage suite al
 
 Pytest also covers page rendering, static assets, health and calculation schemas, arithmetic, validation, preview inputs and error handling. To check the interface manually, try the Swagger example in Create Invoice and confirm that Back to Edit preserves the draft.
 
-## Remaining planned functionality
+## Payments and PDF downloads
 
-- **Hosting and monitoring** — Deploy the service on EC2 and monitor it with CloudWatch.
+Open a saved invoice with a positive balance and select Record Payment. Enter money already received, its date and method. Never enter banking or card details. Each payment produces a receipt in Payment History. Use the download links on either document to obtain an A4 PDF.
 
-## Current and planned technology stack
+Under `/api/invoices/{invoice_id}` the following routes use full identifiers.
+
+- POST `/payments` accepts amount, payment_date (YYYY-MM-DD), method, optional transaction_reference and notes. Use a fresh UUID4 Idempotency-Key per payment. Retry an uncertain result unchanged with the same key. Check history before entering a replacement.
+- GET `/payments` returns historical receipts. GET `/receipts/{receipt_id}` returns one receipt.
+- GET `/pdf` and GET `/receipts/{receipt_id}/pdf` generate or retrieve private PDFs on demand. These reads can write derived PDF objects.
+
+## Technology stack
 
 | Component | Technology |
 | --- | --- |
@@ -120,57 +125,10 @@ Pytest also covers page rendering, static assets, health and calculation schemas
 | Version control | Git and GitHub |
 | Hosting | Amazon EC2 running Ubuntu Linux |
 
-## Project structure
+## Deployment and limitations
 
-See the [development guide](docs/development.md) for architecture, testing and Git conventions.
+The Sydney deployment runs on one Ubuntu 24.04 EC2 t3.micro. Nginx redirects HTTP to HTTPS except for certificate validation. It terminates TLS with a short-lived Let's Encrypt IP certificate and proxies to one Uvicorn worker on `127.0.0.1:8000`. FastAPI uses the instance role to access private S3 objects under `invoices/`, `invoice-pdfs/` and `receipt-pdfs/`.
 
-```text
-app/
-    main.py         FastAPI application and static file serving
-    routes/         Page, health, calculation and invoice endpoints
-    services/       Decimal calculations, conditional saves and history queries
-    storage/        S3 adapter and storage errors
-    models/         Pydantic request and response models
-    static/
-        css/
-        js/
-        images/
-    templates/      Shared layout and Jinja2 page templates
-tests/              Offline automated tests
-tools/live_s3.py    Explicit live integration check
-docs/
-    development.md
-    storage-architecture.md
-    diagrams/
-    screenshots/
-deployment/         Deployment templates and instructions
-data/               Local runtime data excluded from Git
-requirements.txt    Direct Python dependencies
-pytest.ini          Test discovery and project imports
-```
+Check `systemctl is-active invoicecloud nginx`, the Certbot timer and public `GET /health` separately. Health does not test S3. Basic CloudWatch metrics cover CPU, credits and network activity. See the [deployment runbook](deployment/README.md) for recovery and renewal.
 
-## Planned architecture and deployment
-
-The HTML, CSS and JavaScript client will call the FastAPI REST service through HTTPS. Uvicorn will run the service on an Ubuntu instance in Amazon EC2. Only the backend will access the private S3 bucket, using Boto3 and temporary credentials from the EC2 IAM role. Amazon CloudWatch will collect operational metrics and application logs that exclude customer and payment details.
-
-S3 stores complete invoice records including payment history. ReportLab generates printable invoices and receipts.
-
-```text
-invoices/{invoice_id}.json
-invoice-pdfs/{invoice_id}.pdf
-receipt-pdfs/{receipt_id}.pdf
-```
-
-The storage model reserves unique request and receipt references for payment retries.
-
-## Payments and PDF downloads
-
-Open a saved invoice with a positive balance and select Record Payment. Enter money already received, its date and method. Never enter banking or card details. Each payment produces a receipt in Payment History. Use the download links on either document to obtain an A4 PDF.
-
-Under `/api/invoices/{invoice_id}` the following routes use full identifiers.
-
-- POST `/payments` accepts amount, payment_date (YYYY-MM-DD), method, optional transaction_reference and notes. Use a fresh UUID4 Idempotency-Key per payment. Retry an uncertain result unchanged with the same key. Check history before entering a replacement.
-- GET `/payments` returns historical receipts. GET `/receipts/{receipt_id}` returns one receipt.
-- GET `/pdf` and GET `/receipts/{receipt_id}/pdf` generate or retrieve private PDFs on demand. These reads can write derived PDF objects.
-
-For future EC2 hosting use the pinned requirements and an instance role with scoped S3 list and object read/write access for invoices and both PDF prefixes. See the [deployment checklist](deployment/README.md).
+There is one administrator and no read-only account. Sessions and throttling live in process memory and reset on restart. The single host has no automatic failover. A changed public IP requires a new certificate and origin. History searches read individual records and suit small datasets.

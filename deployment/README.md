@@ -1,36 +1,119 @@
-# Ubuntu deployment checklist
+# Ubuntu deployment runbook
 
-The systemd and Nginx templates remain untested on EC2. Phase 11B prepared access controls only. Phase 11C provisioned one Ubuntu host. Application installation is still pending.
+The operator reported a working HTTPS deployment on 23 December 2026. These are reproduction instructions for a fresh host. Do not repeat initialisation on a running installation.
 
-## Phase 11B access controls
+## Access controls
 
 - The IAM role and instance profile are both named `InvoiceCloud-EC2-Role`. Only the EC2 service can assume the role. The profile contains this role alone. Select this existing profile at launch to obtain temporary credentials.
 - The only attached policy is `InvoiceCloud-S3-Access-Policy`. It grants ListBucket on the project bucket and GetObject and PutObject on invoices/*, invoice-pdfs/* and receipt-pdfs/* in that bucket. Listing covers the bucket, while object access is prefix restricted. No inline policies, delete actions or administrative permissions were added.
-- The dedicated `invoicecloud-web-sg` in the Sydney default VPC allows inbound TCP 22 and 443 from one administrator IPv4 /32. Verify this address before connecting, especially after changes of network or VPN. HTTP and port 8000 are closed. Default outbound access allows all IPv4 traffic for package installation and AWS access.
-- Select only this security group for initial tests. The Nginx HTTP redirect and HTTP-based certificate validation require a later network decision. Keep Uvicorn on loopback. Recheck S3 access from the instance before enabling writes.
+- Keep S3 private with Block Public Access, bucket owner enforced, versioning and SSE-S3. Use the instance role without local profiles or keys.
+- Intended Sydney default VPC rules for `invoicecloud-web-sg` allow TCP 22 and 443 from the authorised administrator IPv4 /32, TCP 80 from IPv4 for ACME validation and redirects, and no external 8000. Allow outbound package, certificate and AWS traffic. Check the current source address before connecting.
 
-## Phase 11C host provisioning
+## Host provisioning
 
 On 23 December 2026 the Sydney deployment used one InvoiceCloud-Server t3.micro in a public default subnet in ap-southeast-2c. The selected official Canonical AMD64 image was Ubuntu Server 24.04 LTS, build 20261218. The host reported Ubuntu 24.04.5, two virtual CPUs, 909 MiB of OS-visible RAM and Python 3.12.3. The 10 GiB encrypted gp3 root disk includes a 9 GiB root partition and boot partitions. CPU credits use Standard mode. Basic monitoring is enabled. The public IPv4 address is automatically assigned and can change after a stop and start.
 
-1. Check the Free Plan, credits, regional prices, subnet internet route, instance type eligibility, current administrator /32 and existing resources. Reuse the Phase 11B profile and group. Do not launch another instance to repeat verification.
+1. Check the Free Plan, credits, regional prices, subnet internet route, instance type eligibility, current administrator /32 and existing resources. Reuse the existing profile and group. Do not launch another instance to repeat verification.
 2. Generate a dedicated local Ed25519 key with mode 0600. Import only its public key. Use one RunInstances request with a stable client token, both counts set to one, IMDSv2 required and the approved network and storage settings. Tag the instance and volume with Name, Project=InvoiceCloud, Environment=Development and Module=CloudComputingDevelopment.
 3. The system, instance and attached EBS checks all passed. Match the ED25519 SHA256 fingerprint against the AWS system log before trusting the host. Use a dedicated known-hosts file, strict host key checking and the ubuntu user. Check cloud-init, architecture, memory, disk and Python.
-4. Confirm the role via IMDSv2 and sign read-only S3 listing requests on the host. These returned three JSON records, one invoice PDF and two receipt PDFs. No application credentials, local AWS settings or private keys were transferred.
 
-## Phase 11D checkpoints
+## First installation
 
-- Transferred the committed runtime from b1e0ab1 by piping git archive over host-verified SSH. Only app/, requirements.txt, tools/admin.py and deployment/invoicecloud.service were selected. Code and the fresh Python 3.12 virtual environment under /opt/invoicecloud are root-owned. The service runs as the unprivileged invoicecloud account.
-- Installed python3-venv, ca-certificates and Nginx. The default site is disabled and Nginx is masked. pip check and application imports passed. Boto3 under the service account used the instance role to list all three prefixes. Keep local AWS settings off this host.
-- Installed invoicecloud.service under /etc/systemd/system and enabled it at boot. One Uvicorn worker listens on 127.0.0.1:8000. Check with `systemctl is-active invoicecloud` and `curl -fsS http://127.0.0.1:8000/health` over SSH. See /var/log/invoicecloud-checkpoints for progress.
-- Root-only /etc/invoicecloud/admin.env contains the bucket, region and a freshly generated session secret. The login endpoint intentionally returns 503 until credentials and the exact HTTPS origin exist.
-- Installed deployment/setup-admin as /usr/local/sbin/invoicecloud-admin (root, 0700). Run `sudo /usr/local/sbin/invoicecloud-admin` once in an interactive SSH terminal. Only the username and Argon2id hash are added, preserving the server secret. The generic local refresh message does not apply on EC2.
+Set up an SSH alias `invoicecloud` for the verified address with User ubuntu, IdentityFile pointing to the dedicated key, IdentitiesOnly yes, StrictHostKeyChecking yes and the verified UserKnownHostsFile. Connect with `ssh invoicecloud`. On a fresh Ubuntu host keep Nginx masked until the default site is removed.
 
-## Pending HTTPS phase
+```sh
+sudo systemctl mask nginx.service
+sudo apt-get update
+sudo apt-get install -y python3-venv ca-certificates nginx snapd
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin invoicecloud
+sudo install -d -m 755 /opt/invoicecloud /var/www/letsencrypt
+sudo install -d -m 700 /etc/invoicecloud
+```
 
-Configure APP_ORIGIN in the root-only environment file with the exact HTTPS origin without a trailing slash. Restart invoicecloud to reload configuration. Do not unmask Nginx until its TLS configuration is ready for validation. Keep port 8000 private.
+From the local repository use the reviewed commit on main. The archive excludes local credentials, settings, data and virtual environments.
 
-1. Use the prepared EC2 role with s3:ListBucket on the private project bucket and s3:GetObject and s3:PutObject only under invoices/*, invoice-pdfs/* and receipt-pdfs/*. No delete, ACL or bucket administration rights are needed. Validate missing-key behaviour before narrowing ListBucket with a prefix condition, since missing PDFs can otherwise return 403. Retain public access blocking, versioning and SSE-S3. See [S3 action mapping](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html).
-2. Use one worker because sessions and the five-failure, one-minute login limit are process-local. Restarts invalidate sessions. The shared limit can temporarily lock out the administrator.
-3. Replace the example hostname and certificate paths in nginx.conf.example, configure certificate renewal and test with nginx -t before enabling. Allow only HTTPS and the HTTP redirect externally. Restrict administration to trusted access. Keep Uvicorn on loopback. Use GET /health without credentials for monitoring. This checks process availability only.
-4. Monitor instance status, CPU, memory, disk, service restarts, 5xx counts and latency with CloudWatch. Configure separate agent permissions if needed. Keep access logs disabled and restrict journal and proxy errors. Never forward cookies, request bodies, customer data, query strings or secrets. Set retention and alarms. Verify TLS, secure cookies, logout, origin checks and anonymous denials before release.
+```sh
+git archive HEAD app requirements.txt tools/admin.py deployment/invoicecloud.service deployment/setup-admin deployment/nginx.conf.example |
+  ssh invoicecloud 'sudo tar --no-same-owner -x -C /opt/invoicecloud'
+```
+
+Back on EC2, use root-owned code and run the service without root privileges. Set IP to the verified public IPv4 and BUCKET to the existing private bucket before continuing.
+
+```sh
+cd /opt/invoicecloud
+sudo python3.12 -m venv .venv
+sudo .venv/bin/python -m pip install -r requirements.txt
+sudo .venv/bin/python -m pip check
+sudo -u invoicecloud .venv/bin/python -B -c 'import app.main'
+sudo install -m 644 deployment/invoicecloud.service /etc/systemd/system/
+sudo install -m 700 deployment/setup-admin /usr/local/sbin/invoicecloud-admin
+sudo python3 - "${IP:?}" "${BUCKET:?}" <<'PY'
+import ipaddress, os, secrets, sys
+ip = ipaddress.IPv4Address(sys.argv[1])
+os.umask(0o077)
+with open('/etc/invoicecloud/admin.env', 'x') as f:
+    print('AWS_REGION=ap-southeast-2', 'S3_BUCKET_NAME='+sys.argv[2],
+          'APP_ORIGIN=https://'+str(ip), 'SESSION_SECRET='+secrets.token_urlsafe(48),
+          sep='\n', file=f)
+PY
+sudo /usr/local/sbin/invoicecloud-admin
+sudo systemctl daemon-reload
+sudo systemctl enable --now invoicecloud
+curl -fsS http://127.0.0.1:8000/health
+```
+
+Stop on errors. The helper is interactive and refuses existing administrator settings. Keep the file root-only (0600). The exact origin has no trailing slash. One worker keeps sessions and login throttling consistent. Check role access separately with Boto3 ListObjectsV2 using MaxKeys=1 per prefix as invoicecloud, without printing object names.
+
+## TLS and renewal
+
+The original installation used Certbot 5.12.1 via Snap, initially standalone with port 80 free. Use a current [IP-capable Certbot](https://letsencrypt.org/2026/03/11/shorter-certs-certbot/). Verify the public address and HTTP reachability first. Use the actual certificate name and paths reported by Certbot if different.
+
+```sh
+sudo snap install --classic certbot
+sudo /snap/bin/certbot certonly --standalone --preferred-profile shortlived --ip-address "${IP:?}"
+sed "s/PUBLIC_IP/$IP/g" /opt/invoicecloud/deployment/nginx.conf.example |
+  sudo tee /etc/nginx/sites-available/invoicecloud >/dev/null
+sudo ln -s /etc/nginx/sites-available/invoicecloud /etc/nginx/sites-enabled/invoicecloud
+sudo nginx -t && sudo systemctl unmask nginx && sudo systemctl enable --now nginx
+sudo /snap/bin/certbot reconfigure --cert-name "$IP" --webroot -w /var/www/letsencrypt
+printf '%s\n' '#!/bin/sh' '/usr/sbin/nginx -t && /usr/bin/systemctl reload nginx' |
+  sudo tee /etc/letsencrypt/renewal-hooks/deploy/reload-nginx >/dev/null
+sudo chmod 755 /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
+sudo /snap/bin/certbot renew --dry-run --run-deploy-hooks
+systemctl list-timers --all '*certbot*'
+```
+
+The [site template](nginx.conf.example) serves HTTP challenges directly and redirects other HTTP requests with 301. TLS 1.2/1.3 terminates at Nginx. Only the loopback proxy connects to [Uvicorn](invoicecloud.service). Keep port 80 reachable for short-lived certificate renewals.
+
+## Verification and recovery
+
+- From an allowed network check `curl -i "http://$IP/health"` for 301 and `curl -fsS "https://$IP/health"` for JSON with normal certificate validation. In a private window confirm unauthenticated access to /, /docs and /api/invoices is blocked. Never sign in over HTTP.
+- Use `systemctl is-active invoicecloud nginx`, `systemctl is-enabled invoicecloud nginx` and `sudo ss -ltnp`. For 502 check loopback health and inspect `sudo journalctl -u invoicecloud -n 30` privately. For 503 check administrator setup, region, role and bucket. For rejected writes check the origin. Never publish logs or environment values.
+- Inspect EC2 status checks and basic CloudWatch CPU utilisation, CPU credits and network traffic. These observations do not measure load capacity. Check expiry with `sudo /snap/bin/certbot certificates` and investigate renewal failures immediately.
+- Before planned shutdown finish writes and stop the service with `sudo systemctl stop invoicecloud`. Stop the instance without terminating it. Retain encrypted EBS and private S3 data. Verify the address and host key on recovery. If the IP changes, withhold login, update SSH, obtain a matching certificate via the HTTP webroot, update the site paths, redirect and APP_ORIGIN, verify renewal and retest. Use `sudo nginx -t && sudo systemctl reload nginx` and `sudo systemctl restart invoicecloud` after approved changes. Restart clears sessions.
+
+## Interactive administrator rotation
+
+For an authorised maintenance window only. In a verified interactive SSH terminal run `sudo -i`, then run the following block as root with tracing disabled. Choose a fresh username and unique password (15–128 characters). The subshell replaces only the two administrator fields and session key, preserving origin and storage settings. No invoice objects are touched.
+
+```sh
+(
+  set -eu
+  umask 077
+  cd /etc/invoicecloud
+  test -f admin.env
+  work=$(mktemp -d "$PWD/rotate.XXXXXXXX")
+  trap 'rm -f "$work/.env" "$work/settings"; rmdir "$work"' EXIT
+  (cd "$work" && /opt/invoicecloud/.venv/bin/python -I /opt/invoicecloud/tools/admin.py)
+  fields='^(ADMIN_USERNAME|ADMIN_PASSWORD_HASH|SESSION_SECRET)='
+  grep -Ev "$fields" admin.env > "$work/settings"
+  grep -E "$fields" "$work/.env" >> "$work/settings"
+  test "$(grep -Ec "$fields" "$work/settings")" -eq 3
+  mv "$work/settings" admin.env
+  systemctl restart invoicecloud
+  systemctl is-active invoicecloud
+)
+```
+
+Exit the root shell. Verify HTTPS login, logout and rejection of the previous session. If restart fails, retain the SSH connection and diagnose privately. Never paste credential values into commands or screenshots.

@@ -1,13 +1,19 @@
 server {
     listen 80;
-    server_name invoices.example.org;
-    return 308 https://invoices.example.org$request_uri;
+    server_name PUBLIC_IP;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        try_files $uri =404;
+    }
+    location / {
+        return 301 https://PUBLIC_IP$request_uri;
+    }
 }
 server {
     listen 443 ssl;
-    server_name invoices.example.org;
-    ssl_certificate /etc/nginx/certs/fullchain.pem;
-    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+    server_name PUBLIC_IP;
+    ssl_certificate /etc/letsencrypt/live/PUBLIC_IP/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/PUBLIC_IP/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     add_header Strict-Transport-Security "max-age=31536000" always;
     access_log off;
