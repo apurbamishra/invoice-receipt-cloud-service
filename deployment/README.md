@@ -7,7 +7,7 @@ The operator reported a working HTTPS deployment on 23 December 2026. These are 
 - The IAM role and instance profile are both named `InvoiceCloud-EC2-Role`. Only the EC2 service can assume the role. The profile contains this role alone. Select this existing profile at launch to obtain temporary credentials.
 - The only attached policy is `InvoiceCloud-S3-Access-Policy`. It grants ListBucket on the project bucket and GetObject and PutObject on invoices/*, invoice-pdfs/* and receipt-pdfs/* in that bucket. Listing covers the bucket, while object access is prefix restricted. No inline policies, delete actions or administrative permissions were added.
 - Keep S3 private with Block Public Access, bucket owner enforced, versioning and SSE-S3. Use the instance role without local profiles or keys.
-- Intended Sydney default VPC rules for `invoicecloud-web-sg` allow TCP 22 and 443 from the authorised administrator IPv4 /32, TCP 80 from IPv4 for ACME validation and redirects, and no external 8000. Allow outbound package, certificate and AWS traffic. Check the current source address before connecting.
+- Verified Sydney default VPC rules for `invoicecloud-web-sg` allow TCP 22 from the authorised administrator IPv4 /32 only and TCP 443 and 80 from 0.0.0.0/0. Port 80 serves ACME validation and redirects. Port 8000 has no external ingress. Allow outbound package, certificate and AWS traffic. Check the current source address before connecting.
 
 ## Host provisioning
 
@@ -88,10 +88,24 @@ The [site template](nginx.conf.example) serves HTTP challenges directly and redi
 
 ## Verification and recovery
 
-- From an allowed network check `curl -i "http://$IP/health"` for 301 and `curl -fsS "https://$IP/health"` for JSON with normal certificate validation. In a private window confirm unauthenticated access to /, /docs and /api/invoices is blocked. Never sign in over HTTP.
+- From an IPv4 network check `curl -i "http://$IP/health"` for 301 and `curl -fsS "https://$IP/health"` for JSON with normal certificate validation. In a private window confirm unauthenticated access to /, /docs and /api/invoices is blocked. Never sign in over HTTP.
 - Use `systemctl is-active invoicecloud nginx`, `systemctl is-enabled invoicecloud nginx` and `sudo ss -ltnp`. For 502 check loopback health and inspect `sudo journalctl -u invoicecloud -n 30` privately. For 503 check administrator setup, region, role and bucket. For rejected writes check the origin. Never publish logs or environment values.
 - Inspect EC2 status checks and basic CloudWatch CPU utilisation, CPU credits and network traffic. These observations do not measure load capacity. Check expiry with `sudo /snap/bin/certbot certificates` and investigate renewal failures immediately.
 - Before planned shutdown finish writes and stop the service with `sudo systemctl stop invoicecloud`. Stop the instance without terminating it. Retain encrypted EBS and private S3 data. Verify the address and host key on recovery. If the IP changes, withhold login, update SSH, obtain a matching certificate via the HTTP webroot, update the site paths, redirect and APP_ORIGIN, verify renewal and retest. Use `sudo nginx -t && sudo systemctl reload nginx` and `sudo systemctl restart invoicecloud` after approved changes. Restart clears sessions.
+
+## Verified deployment snapshot
+
+The final checks established the following results at verification time.
+
+- All 179 offline tests passed and `pip check` found no broken requirements. EC2 was running and healthy with the intended IAM instance role attached.
+- AWS API checks confirmed public IPv4 HTTPS and private S3 with all four public access blocks enabled, SSE-S3 and versioning. Nine current objects comprised four JSON records under `invoices/`, two PDFs under `invoice-pdfs/` and three under `receipt-pdfs/`.
+- Read-only reconciliation of four fictional invoices yielded NPR 59,127.25 invoiced, NPR 44,748.00 received and NPR 14,379.25 outstanding.
+- InvoiceCloud and Nginx were active and enabled. Uvicorn listened only on 127.0.0.1:8000. The trusted Let's Encrypt IP certificate validated. HTTP health redirected with 301 and HTTPS health returned 200. Without authentication, the dashboard, Swagger and OpenAPI redirected to login with 303 and the invoice API returned 401.
+- Certbot used webroot validation with an active automatic renewal timer and Nginx reload hook. The operator reported a successful renewal simulation. A completed live renewal was not verified.
+
+The operator confirmed successful administrator rotation, login, record access and logout before public HTTPS was enabled. Rotation replaced the session secret and the service restart invalidated in-memory sessions. The sole account can write records. Restrict HTTPS again after assessment to reduce exposure to automated login attempts if public access is no longer needed. Keep HTTP validation available for renewal.
+
+Independent mobile network testing, load testing and penetration testing were outside the verification scope.
 
 ## Interactive administrator rotation
 

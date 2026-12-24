@@ -127,8 +127,8 @@ Under `/api/invoices/{invoice_id}` the following routes use full identifiers.
 
 ## Deployment and limitations
 
-The Sydney deployment runs on one Ubuntu 24.04 EC2 t3.micro. Nginx redirects HTTP to HTTPS except for certificate validation. It terminates TLS with a short-lived Let's Encrypt IP certificate and proxies to one Uvicorn worker on `127.0.0.1:8000`. FastAPI uses the instance role to access private S3 objects under `invoices/`, `invoice-pdfs/` and `receipt-pdfs/`.
+The Sydney deployment runs on one Ubuntu 24.04 LTS EC2 t3.micro. HTTPS is reachable from any IPv4 network. Protected pages and APIs still require administrator authentication. SSH is limited to the administrator’s authorised IPv4 /32. Nginx redirects HTTP to HTTPS except for certificate validation. It terminates TLS with a short-lived Let's Encrypt IP certificate and proxies to one Uvicorn worker on `127.0.0.1:8000`. FastAPI uses the instance role to access private S3 objects under `invoices/`, `invoice-pdfs/` and `receipt-pdfs/`.
 
 Check `systemctl is-active invoicecloud nginx`, the Certbot timer and public `GET /health` separately. Health does not test S3. Basic CloudWatch metrics cover CPU, credits and network activity. See the [deployment runbook](deployment/README.md) for recovery and renewal.
 
-There is one administrator and no read-only account. Sessions and throttling live in process memory and reset on restart. The single host has no automatic failover. A changed public IP requires a new certificate and origin. History searches read individual records and suit small datasets.
+The single administrator has write access. There is no read-only account. Public login invites automated sign-in attempts. Restrict HTTPS to trusted addresses again after assessment if independent access is no longer needed. Sessions and throttling live in process memory and reset on restart. The single host has no automatic failover. A changed public IP requires a new certificate and origin. History searches read individual records and suit small datasets.
