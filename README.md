@@ -2,11 +2,13 @@
 
 InvoiceCloud lets one administrator prepare invoices in Nepalese rupees (NPR), record payments already received and download invoices and receipts as PDFs. It does not transfer money. The project was developed for the Cloud Computing Development module at Leeds Beckett University.
 
-| Invoice editor | Deployed dashboard |
-| --- | --- |
-| [![Line items, discount and tax in the invoice editor](docs/screenshots/02-client-invoice-calculation.png)](docs/screenshots/02-client-invoice-calculation.png) | [![Dashboard showing invoice totals, payments and balances](docs/screenshots/07-final-deployed-dashboard.png)](docs/screenshots/07-final-deployed-dashboard.png) |
+## How it works
 
-The server calculates line amounts, discount and tax with Python `Decimal`, rounding half up to two decimal places. It applies the discount before tax. Saved invoices are searchable by reference, customer, date and payment status. Each partial or full payment creates a receipt and updates the outstanding balance.
+1. **Prepare an invoice.** Enter the business and customer details, then add products or services, quantities and unit prices. The editor updates the totals as you type. The server applies the discount before tax and uses Python `Decimal` to round amounts half up to two decimal places.
+2. **Preview and save.** Review the draft and make any corrections. When you save, the server recalculates the total, assigns an invoice reference and stores the record in a private Amazon S3 bucket.
+3. **Record payments.** Open a saved invoice and enter the amount received, payment date and method. Each partial or full payment generates a receipt and updates the outstanding balance.
+
+The dashboard shows how much has been invoiced, how much has been paid and what customers still owe. Use Invoice History to find a record by reference or customer, or filter by date and payment status.
 
 ## Run locally
 
