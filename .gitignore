@@ -23,8 +23,7 @@ coverage.xml
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
-/data/*
-!/data/.gitkeep
+/data/
 
 # Local configuration and AWS credentials
 .env
@@ -110,7 +109,10 @@ dist/
 /generated/
 /invoice*.pdf
 /receipt*.pdf
+/INV-*.pdf
+/REC-*.pdf
 /invoice*.json
+/INV-*.json
 /receipt*.json
 
 # Local AWS exports and private key formats
@@ -122,6 +124,10 @@ id_dsa*
 
 # Local preferences and assessment evidence
 /AGENTS.override.md
+/docs/development.md
+/InvoiceCloud-Code-Screenshots/
+/InvoiceCloud-Code-Screenshots.zip
+/InvoiceCloud-Selected-Screenshots*/
 /InvoiceCloud-Report-Evidence/
 /InvoiceCloud-Evidence/
 /Evidence-Index.md

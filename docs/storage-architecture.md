@@ -1,10 +1,6 @@
 # Invoice storage architecture
 
-## Storage model
-
-InvoiceCloud uses a Python storage adapter for a **private Amazon S3 bucket**. Phase 6A tested the adapter offline. Phase 6C verified it separately against a live bucket using a local browser-authenticated profile. The web application now saves and reads records through the [invoice API](../README.md#invoice-storage-and-api). Neither startup nor `/health` nor `/calculate` constructs an S3 client.
-
-The original SQLite proposal would have tied storage to a database file on the host. S3 keeps objects independent of the EC2 instance and supports conditional replacement of individual objects. The trade-offs include whole-record rewrites, request latency and cost, and no relational queries or multi-object transactions. Large history searches may eventually require an index.
+The [invoice API](../README.md#api) stores one JSON object per invoice in a private S3 bucket. Application startup, health checks and draft calculations work without an S3 client. Conditional writes protect individual records. S3 does not provide transactions across multiple objects.
 
 ## Configuration and access
 
@@ -20,7 +16,7 @@ For EC2 deployment, use a private bucket in the configured region, keep Block Pu
 | `invoice-pdfs/{invoice_id}.pdf` | Cached invoice PDFs |
 | `receipt-pdfs/{receipt_id}.pdf` | Cached receipt PDFs |
 
-The explicit `new_invoice(request)` factory takes a validated calculation request with preview details. It uses a random UUID4 by default or an identifier supplied by the save service. Both use `INV-` followed by 32 lowercase hexadecimal digits. No listing or counter is involved. The factory creates an in-memory record only. The preview endpoint never calls it.
+The save service supplies an invoice ID to `new_invoice`. The factory also accepts a validated draft without an ID and generates a UUID4 by default. A draft preview never creates a stored record.
 
 ## Invoice JSON
 
@@ -81,9 +77,11 @@ The shared `display_reference` formatter combines the stored invoice year and th
 
 References can collide. History counts them across the complete listing before filtering or pagination. Rows marked `ambiguous` show the full IDs alongside the same reference. Links, reads, conditional writes and retries always use the full IDs. The saved document lets users expand the full ID. No data migration, counter or additional S3 requests are required.
 
-### Phase 7 verification
+## Payments and PDF caching
 
-On 23 December 2026 UTC a browser preview and save created one additional synthetic object. The stored JSON matched the API record with NPR 5,898.60 outstanding, zero paid and an empty payment history. After restarting Uvicorn both invoices were retrievable. Combined customer, status and date filters selected the new row. The Phase 6C ETag was unchanged. Pagination and failed-response retries were tested offline.
+Recorded payments extend the original entries with payment ID, date, method, reference, notes and balance. The service reconciles request IDs against history and uses the invoice ETag for conditional updates. A competing write requires a fresh read. Zero balances cannot accept further payments. Receipt totals follow the original recording order.
+
+ReportLab generates derived documents separately from payment writes. The PDF cache checks invoice ownership and a versioned fingerprint of the invoice ETag or historical receipt. Conditional creation and replacement protect existing objects. A failed download can be retried independently of payment recording. Increment the fingerprint version when changing the PDF template.
 
 ## Offline verification
 
@@ -110,9 +108,3 @@ The check verifies the calculated total and bucket region before conditional cre
 ### Verified results
 
 On 23 December 2026 UTC the live check passed in `ap-southeast-2`. The initial record and ETag matched on retrieval. HEAD and listing confirmed the object. S3 rejected duplicate creation, accepted the notes update with a new ETag and rejected the old ETag. A final read validated the updated record and unchanged financial fields. The synthetic object was retained. No EC2 role, UI saving, real simultaneous writers or live multi-page listing were tested.
-
-## Phases 8 and 9
-
-Recorded payments extend the original entries with payment ID, date, method, reference, notes and balance. The service reconciles request IDs against history and uses the invoice ETag for conditional updates. A competing write requires a fresh read. Zero balances cannot accept further payments. Receipt totals follow the original recording order.
-
-ReportLab generates derived documents separately from payment writes. The PDF cache checks invoice ownership and a versioned fingerprint of the invoice ETag or historical receipt. Conditional creation and replacement protect existing objects. A failed download can be retried independently of payment recording. Increment the fingerprint version when changing the PDF template.

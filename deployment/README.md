@@ -1,6 +1,6 @@
 # Ubuntu deployment runbook
 
-The operator reported a working HTTPS deployment on 23 December 2026. These are reproduction instructions for a fresh host. Do not repeat initialisation on a running installation.
+These instructions reproduce the [InvoiceCloud deployment](../README.md#deployment) on a fresh Ubuntu host. Skip initialisation on an existing server. Stop if any installation step fails.
 
 ## Access controls
 
@@ -11,11 +11,11 @@ The operator reported a working HTTPS deployment on 23 December 2026. These are 
 
 ## Host provisioning
 
-On 23 December 2026 the Sydney deployment used one InvoiceCloud-Server t3.micro in a public default subnet in ap-southeast-2c. The selected official Canonical AMD64 image was Ubuntu Server 24.04 LTS, build 20261218. The host reported Ubuntu 24.04.5, two virtual CPUs, 909 MiB of OS-visible RAM and Python 3.12.3. The 10 GiB encrypted gp3 root disk includes a 9 GiB root partition and boot partitions. CPU credits use Standard mode. Basic monitoring is enabled. The public IPv4 address is automatically assigned and can change after a stop and start.
+The deployment uses one Ubuntu Server 24.04 LTS (Canonical AMD64) t3.micro in a public subnet in Sydney. The instance has a 10 GiB encrypted gp3 root disk, Standard CPU credits and basic CloudWatch monitoring. Its automatically assigned public IPv4 address can change after a stop and start.
 
-1. Check the Free Plan, credits, regional prices, subnet internet route, instance type eligibility, current administrator /32 and existing resources. Reuse the existing profile and group. Do not launch another instance to repeat verification.
-2. Generate a dedicated local Ed25519 key with mode 0600. Import only its public key. Use one RunInstances request with a stable client token, both counts set to one, IMDSv2 required and the approved network and storage settings. Tag the instance and volume with Name, Project=InvoiceCloud, Environment=Development and Module=CloudComputingDevelopment.
-3. The system, instance and attached EBS checks all passed. Match the ED25519 SHA256 fingerprint against the AWS system log before trusting the host. Use a dedicated known-hosts file, strict host key checking and the ubuntu user. Check cloud-init, architecture, memory, disk and Python.
+1. Verify the regional cost, public route, SSH source address, instance profile and security group before launch.
+2. Import only the public half of a dedicated Ed25519 key pair. Keep the private key local with mode 0600. Require IMDSv2. For API provisioning, set both instance counts to one and reuse a stable client token on retries.
+3. Wait for the instance checks to pass. Match the SSH host fingerprint against the AWS system log before trusting it.
 
 ## First installation
 
@@ -58,12 +58,17 @@ with open('/etc/invoicecloud/admin.env', 'x') as f:
           sep='\n', file=f)
 PY
 sudo /usr/local/sbin/invoicecloud-admin
+```
+
+### Start the service and check local health
+
+```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now invoicecloud
 curl -fsS http://127.0.0.1:8000/health
 ```
 
-Stop on errors. The helper is interactive and refuses existing administrator settings. Keep the file root-only (0600). The exact origin has no trailing slash. One worker keeps sessions and login throttling consistent. Check role access separately with Boto3 ListObjectsV2 using MaxKeys=1 per prefix as invoicecloud, without printing object names.
+The administrator helper is interactive and refuses existing administrator settings. Keep the file root-only (0600). The exact origin has no trailing slash. One worker keeps sessions and login throttling consistent. Check role access separately with Boto3 ListObjectsV2 using MaxKeys=1 per prefix as invoicecloud, without printing object names.
 
 ## TLS and renewal
 
@@ -76,6 +81,7 @@ sed "s/PUBLIC_IP/$IP/g" /opt/invoicecloud/deployment/nginx.conf.example |
   sudo tee /etc/nginx/sites-available/invoicecloud >/dev/null
 sudo ln -s /etc/nginx/sites-available/invoicecloud /etc/nginx/sites-enabled/invoicecloud
 sudo nginx -t && sudo systemctl unmask nginx && sudo systemctl enable --now nginx
+
 sudo /snap/bin/certbot reconfigure --cert-name "$IP" --webroot -w /var/www/letsencrypt
 printf '%s\n' '#!/bin/sh' '/usr/sbin/nginx -t && /usr/bin/systemctl reload nginx' |
   sudo tee /etc/letsencrypt/renewal-hooks/deploy/reload-nginx >/dev/null
@@ -93,9 +99,9 @@ The [site template](nginx.conf.example) serves HTTP challenges directly and redi
 - Inspect EC2 status checks and basic CloudWatch CPU utilisation, CPU credits and network traffic. These observations do not measure load capacity. Check expiry with `sudo /snap/bin/certbot certificates` and investigate renewal failures immediately.
 - Before planned shutdown finish writes and stop the service with `sudo systemctl stop invoicecloud`. Stop the instance without terminating it. Retain encrypted EBS and private S3 data. Verify the address and host key on recovery. If the IP changes, withhold login, update SSH, obtain a matching certificate via the HTTP webroot, update the site paths, redirect and APP_ORIGIN, verify renewal and retest. Use `sudo nginx -t && sudo systemctl reload nginx` and `sudo systemctl restart invoicecloud` after approved changes. Restart clears sessions.
 
-## Verified deployment snapshot
+## Verification results
 
-The final checks established the following results at verification time.
+The following results describe the assessed deployment in December 2026.
 
 - All 179 offline tests passed and `pip check` found no broken requirements. EC2 was running and healthy with the intended IAM instance role attached.
 - AWS API checks confirmed public IPv4 HTTPS and private S3 with all four public access blocks enabled, SSE-S3 and versioning. Nine current objects comprised four JSON records under `invoices/`, two PDFs under `invoice-pdfs/` and three under `receipt-pdfs/`.
@@ -103,7 +109,7 @@ The final checks established the following results at verification time.
 - InvoiceCloud and Nginx were active and enabled. Uvicorn listened only on 127.0.0.1:8000. The trusted Let's Encrypt IP certificate validated. HTTP health redirected with 301 and HTTPS health returned 200. Without authentication, the dashboard, Swagger and OpenAPI redirected to login with 303 and the invoice API returned 401.
 - Certbot used webroot validation with an active automatic renewal timer and Nginx reload hook. The operator reported a successful renewal simulation. A completed live renewal was not verified.
 
-The operator confirmed successful administrator rotation, login, record access and logout before public HTTPS was enabled. Rotation replaced the session secret and the service restart invalidated in-memory sessions. The sole account can write records. Restrict HTTPS again after assessment to reduce exposure to automated login attempts if public access is no longer needed. Keep HTTP validation available for renewal.
+The administrator confirmed credential rotation, login, record access and logout before public HTTPS was enabled. Restrict HTTPS to trusted networks when public access is no longer needed. Keep port 80 open for certificate validation.
 
 Independent mobile network testing, load testing and penetration testing were outside the verification scope.
 
