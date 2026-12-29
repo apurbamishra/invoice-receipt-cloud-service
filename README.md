@@ -1,6 +1,6 @@
 # InvoiceCloud — Invoice and Receipt Generation Cloud Service
 
-InvoiceCloud lets one administrator prepare invoices in Nepalese rupees (NPR), record payments already received and download invoices and receipts as PDFs. It does not transfer money. The project was developed for the Cloud Computing Development module at Leeds Beckett University.
+InvoiceCloud is a web application for managing invoices and tracking outstanding balances in Nepalese rupees (NPR). A single administrator can create invoices, record payments already received and download invoices and receipts as PDFs. The service does not transfer money.
 
 ## How it works
 
